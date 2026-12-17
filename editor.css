@@ -36,3 +36,4 @@ body.editing :is(#openMenu,#panel,header){display:none!important}
 @media(max-width:1130px){#pointEditor{bottom:90px;width:min(var(--edWidth),55vw)}}
 @media(max-width:700px){#pointEditor{inset:8px 8px auto;width:auto;height:min(62dvh,620px)}#edGrip{display:none}#pointEditor nav button{font-size:11px}.edScroll{padding:10px 14px}#pointEditor .edTop,.edFoot{padding:6px 12px}}
 
+#pointEditor #deletePanorama{margin-top:22px;color:#a01432;background:#fff2f4;border:1px solid #facbd5}
