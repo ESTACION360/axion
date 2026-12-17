@@ -1,0 +1,38 @@
+body.editing :is(#openMenu,#panel,header){display:none!important}
+#pointEditor{--accent:#b00063;position:fixed;inset:14px auto 14px 14px;width:min(var(--edWidth,400px),48vw);max-height:none;padding:0;overflow:visible;z-index:6;border-radius:18px;color:#292d36;box-shadow:0 6px 32px #17182820;border:1px solid #dfe2e8;background:white}
+#pointEditor:not([hidden]):not(.folded){display:flex;flex-direction:column}
+#pointEditor.folded,#pointEditor [hidden]{display:none!important}
+#pointEditor .edTop,.edFoot,.edActions,.edRow{display:flex;align-items:center;gap:8px}
+#pointEditor .edTop{padding:14px 18px 9px;font-size:19px;justify-content:space-between}
+#pointEditor button{background:#f1f3f6;color:#272f38;font-weight:500;transition:background .15s}
+#pointEditor button:hover{background:#e6eaf0}
+#pointEditor button:disabled{opacity:.48;cursor:default}
+#pointEditor #edMin{width:32px;padding:5px;font-size:18px}
+#pointEditor nav{display:grid;grid-template-columns:repeat(4,1fr);border-bottom:1px solid #e9eaf0;padding:0 10px}
+#pointEditor nav button{font-size:12px;background:white;border-radius:0;padding:12px 3px;margin:0;color:#606978;border-bottom:3px solid transparent}
+#pointEditor nav button[aria-pressed=true]{color:var(--accent);border-color:var(--accent);font-weight:700}
+.edScroll{overflow:auto;overscroll-behavior:contain;flex:1;min-height:0;padding:16px 20px;scrollbar-width:thin}
+.edFoot{padding:12px 16px;border-top:1px solid #e5e8ef}
+#edStatus{flex:1;font-size:12px;color:#546272}
+#pointEditor .edFoot button{width:auto;padding:10px 12px}
+#pointEditor :is(#finishEditing,#showAddPanorama,#placeInfo,#saveNewPanorama,#savePanoName,#movePanoramaGroup,#saveHome){background:var(--accent);color:white}
+#edGrip{cursor:ew-resize;position:absolute;right:-6px;top:4%;height:92%;width:12px;touch-action:none}
+#edGrip:after{content:'';position:absolute;top:48%;height:42px;width:4px;background:#c8ccd4;border-radius:5px;left:3px}
+#pointEditor :is(input,select){padding:10px;border-radius:8px;max-width:100%;accent-color:var(--accent)}
+#pointEditor :focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+#pointEditor :is(#panoramaLibrary,#panoramaGroupsEditor,#infoEditor){margin:0;padding:0;border:none}
+#pointEditor :is(#panoramaLibrary,#panoramaGroupsEditor,#nameEditor,#modelEditControls)>h3,#pointEditor :is(#pointSelect,#renameSelect,#groupPanorama,#openSelected),#pointEditor label:is([for=pointSelect],[for=renameSelect],[for=groupPanorama]),#pointEditor p:empty{display:none}
+#edTree section{padding:6px;border-radius:10px}
+#edTree .drop{background:#fff0f7;outline:1px dashed var(--accent)}
+#pointEditor .edRow button:first-child,#pointEditor .infoName{background:white;display:flex;align-items:center;gap:10px;text-align:left;flex:1;min-width:0;padding:4px;overflow-wrap:anywhere}
+#pointEditor .edRow button:last-child{width:auto;padding:8px}
+.edRow img,.infoName img{width:48px;height:44px;object-fit:cover;border-radius:7px;flex-shrink:0}
+.edRow{border-bottom:1px solid #eef0f3}
+#pointEditor .productThumb img{display:block;width:100%;height:145px;object-fit:contain;margin-bottom:8px}
+#productComposer summary{padding:12px;border-radius:8px;background:var(--accent);color:white;font-size:14px;cursor:pointer;margin:10px 0}
+#reopenEditor,#returnEditor{position:fixed;top:16px;left:14px;z-index:7;background:#292f35;color:white;border-radius:9px;padding:12px 18px}
+#returnEditor{top:85px}
+#pointEditor .editorAccount{margin-top:22px}
+@media(max-width:1130px){#pointEditor{bottom:90px;width:min(var(--edWidth),55vw)}}
+@media(max-width:700px){#pointEditor{inset:8px 8px auto;width:auto;height:min(62dvh,620px)}#edGrip{display:none}#pointEditor nav button{font-size:11px}.edScroll{padding:10px 14px}#pointEditor .edTop,.edFoot{padding:6px 12px}}
+

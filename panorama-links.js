@@ -1,0 +1,32 @@
+import {sharedStorage} from './shared-storage.js';
+import * as THREE from 'three';
+
+export function createPanoramaLinks({camera,canvas,spots,getState,authorize,navigate,cancelInfo}){
+ const $=id=>document.getElementById(id),key='station-panorama-links-v1',visibilityKey='station-panorama-link-visibility-v1',directions={},visibility={},buttons=new Map();let dragging=null,saving=false;
+ try{const saved=JSON.parse(sharedStorage.getItem(key)||'{}');for(const [id,value] of Object.entries(saved))if(Array.isArray(value)&&value.length===3&&value.every(Number.isFinite)&&Math.hypot(...value)>0)directions[id]=new THREE.Vector3().fromArray(value).normalize().toArray();}catch{}
+ try{const saved=JSON.parse(sharedStorage.getItem(visibilityKey)||'{}');for(const [id,value] of Object.entries(saved))if(typeof value==='boolean')visibility[id]=value;}catch{}
+ const enabled=id=>visibility[id]??Boolean(directions[id]);
+ const panel=document.createElement('div');panel.id='panoramaLinksEditor';panel.hidden=true;
+ panel.innerHTML='<h3>Navegación entre panoramas</h3><p>Activá los destinos que querés mostrar y arrastrá sus círculos directamente sobre la imagen. Al soltarlos se guarda su posición. Arrastrá el fondo para mirar alrededor. La vista de regreso se configura por separado.</p><div id="panoramaLinkVisibility"></div><p id="panoramaLinkStatus" role="status"></p>';
+ $('infoEditor').before(panel);
+ function directionAt(x,y){const rect=canvas.getBoundingClientRect(),ray=new THREE.Raycaster();camera.updateMatrixWorld();ray.setFromCamera(new THREE.Vector2((x-rect.left)/rect.width*2-1,1-(y-rect.top)/rect.height*2),camera);return ray.ray.direction.toArray();}
+ function cancel(){if(!dragging)return;const task=dragging;dragging=null;task.button.classList.remove('dragging');if(task.button.hasPointerCapture(task.pointer))task.button.releasePointerCapture(task.pointer);}
+ function sync(){const s=getState();panel.hidden=!s.editing||s.mode!=='pano';if(dragging&&(dragging.source!==s.spot.id||!s.editing||s.mode!=='pano'))cancel();$('panoramaLinkVisibility').replaceChildren();for(const spot of spots){if(spot===s.spot)continue;const linkId=`${s.spot.id}:${spot.id}`,row=document.createElement('label'),toggle=document.createElement('input');row.className='panoramaVisibilityRow';toggle.type='checkbox';toggle.checked=enabled(linkId);toggle.onchange=async()=>{const desired=toggle.checked;toggle.disabled=true;if(!await authorize()||!getState().editing||getState().spot.id!==s.spot.id){toggle.checked=enabled(linkId);toggle.disabled=false;return;}try{
+ const nextVisibility={...visibility,[linkId]:desired};
+ // New destinations start in the current view so they can be dragged immediately.
+ if(desired&&!directions[linkId]){const next={...directions,[linkId]:camera.getWorldDirection(new THREE.Vector3()).toArray()};await sharedStorage.setItem(key,JSON.stringify(next));Object.assign(directions,next);}
+ await sharedStorage.setItem(visibilityKey,JSON.stringify(nextVisibility));Object.assign(visibility,nextVisibility);$('panoramaLinkStatus').textContent=desired?'Destino visible. Arrastrá su círculo para ubicarlo.':'Destino oculto. Su ubicación se conserva.';
+ }catch{toggle.checked=enabled(linkId);$('panoramaLinkStatus').textContent='No se pudo guardar la selección.';}finally{toggle.disabled=false;}};row.append(toggle,document.createTextNode(spot.title));$('panoramaLinkVisibility').append(row);}}
+ function wire(button,spot){
+ button.onclick=()=>{if(!getState().editing&&!saving)navigate(spot.id);};
+ button.addEventListener('pointerdown',event=>{const s=getState();if(!s.editing||s.mode!=='pano'||saving||dragging||event.button!==0)return;event.preventDefault();event.stopPropagation();cancelInfo();const rect=canvas.getBoundingClientRect();dragging={source:s.spot.id,target:spot.id,pointer:event.pointerId,button,offsetX:event.clientX-(rect.left+parseFloat(button.style.left)),offsetY:event.clientY-(rect.top+parseFloat(button.style.top)),direction:null};button.setPointerCapture(event.pointerId);button.classList.add('dragging');});
+ button.addEventListener('pointermove',event=>{if(!dragging||dragging.pointer!==event.pointerId||dragging.button!==button)return;event.preventDefault();const rect=canvas.getBoundingClientRect(),x=THREE.MathUtils.clamp(event.clientX-dragging.offsetX,rect.left+24,rect.right-24),y=THREE.MathUtils.clamp(event.clientY-dragging.offsetY,rect.top+24,rect.bottom-24);dragging.direction=directionAt(x,y);});
+ button.addEventListener('pointerup',async event=>{if(!dragging||dragging.pointer!==event.pointerId||dragging.button!==button)return;const task=dragging;cancel();if(!task.direction)return;saving=true;try{if(!await authorize())return;const s=getState();if(!s.editing||s.mode!=='pano'||s.spot.id!==task.source)return;const next={...directions,[`${task.source}:${task.target}`]:task.direction};await sharedStorage.setItem(key,JSON.stringify(next));Object.assign(directions,next);$('panoramaLinkStatus').textContent='Posición guardada automáticamente en la PC para este panorama.';}catch{$('panoramaLinkStatus').textContent='No se pudo guardar. El punto vuelve a su posición anterior.';}finally{saving=false;}});
+ button.addEventListener('pointercancel',cancel);button.addEventListener('lostpointercapture',()=>{if(dragging?.button===button)cancel();});
+ }
+ window.addEventListener('keydown',event=>{if(event.key==='Escape')cancel();});
+ function update(){const s=getState();for(const spot of spots){let button=buttons.get(spot.id);if(!button){button=document.createElement('button');button.className='panoramaLink';button.innerHTML='<span class="panoramaLinkCircle">↗</span><span class="panoramaLinkName"></span>';wire(button,spot);$('infoLayer').append(button);buttons.set(spot.id,button);}button.querySelector('.panoramaLinkName').textContent=spot.title;button.setAttribute('aria-label',s.editing?`Arrastrar punto de ${spot.title}`:`Ir a ${spot.title}, panorama 360°`);button.hidden=s.mode!=='pano'||spot===s.spot||!enabled(`${s.spot.id}:${spot.id}`);if(button.hidden)continue;const saved=dragging?.target===spot.id&&dragging.direction?dragging.direction:directions[`${s.spot.id}:${spot.id}`],direction=saved?new THREE.Vector3().fromArray(saved):spot.pos.clone().sub(s.spot.pos).normalize(),p=direction.multiplyScalar(50).add(camera.position).project(camera);button.hidden=p.z< -1||p.z>1||Math.abs(p.x)>1||Math.abs(p.y)>1;if(!button.hidden){button.style.left=`${(p.x+1)*canvas.clientWidth/2}px`;button.style.top=`${(1-p.y)*canvas.clientHeight/2}px`;}}}
+ return{sync,update,cancel};
+}
+
+
