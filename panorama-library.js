@@ -30,8 +30,29 @@ export function createPanoramaLibrary({authorize,getState,register}){
   }catch(error){if(spot){spot.texture.dispose();URL.revokeObjectURL(spot.url);}$('newPanoramaStatus').textContent=error.message.startsWith('La imagen')?error.message:'No se pudo cargar o guardar el panorama. Revisá la imagen y el espacio del navegador.';}
   finally{busy=false;$('saveNewPanorama').disabled=false;}
  };
- async function restore(){try{const records=await store('getAll');for(const record of records){try{if(record.blob instanceof Blob&&typeof record.title==='string'&&Array.isArray(record.position)&&record.position.length===3&&record.position.every(Number.isFinite))register(await prepare(record));}catch{$('newPanoramaStatus').textContent='No se pudo recuperar uno de los panoramas guardados.';}}}catch{$('newPanoramaStatus').textContent='No se pudo acceder a los panoramas guardados en este navegador.';}}
- return{restore};
+ async function restore(){try{const records=await store('getAll');for(const record of records){try{if((record.blob instanceof Blob||typeof record.blob==='string')&&typeof record.title==='string'&&Array.isArray(record.position)&&record.position.length===3&&record.position.every(Number.isFinite))register(typeof record.blob==='string'?{...record,url:record.blob+'.thumb.webp',source:record.blob,pos:new THREE.Vector3().fromArray(record.position),yaw:0,rotation:-Math.PI/2,section:'Panoramas añadidos',button:'enter-'+record.id}:await prepare(record));}catch{$('newPanoramaStatus').textContent='No se pudo recuperar uno de los panoramas guardados.';}}}catch{$('newPanoramaStatus').textContent='No se pudo acceder a los panoramas guardados en este navegador.';}}
+ async function replace(spot,file){
+  if(busy)throw Error('Esperá a que termine la carga actual.');
+  if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>50*1024*1024)throw Error('Usá JPG, PNG o WebP de hasta 50 MB.');
+  busy=true;
+  let next;
+  try{
+   const record={id:spot.id,title:spot.title,position:spot.pos.toArray(),blob:file};
+   next=await prepare(record);
+   const {width,height}=next.texture.image;
+   if(Math.abs(width/height-2)>.05)throw Error('Elegí un panorama 360° de proporción 2:1.');
+   if(!await authorize()||!getState().editing)throw Error('Volvé a ingresar al editor.');
+   await store('put',record);
+  }catch(error){
+   if(next){next.texture.dispose();URL.revokeObjectURL(next.url);}
+   throw error;
+  }finally{busy=false;}
+  const old=spot.texture,oldUrl=spot.url;
+  Object.assign(spot,{texture:next.texture,url:next.url,blob:file});
+  $(spot.button).querySelector('img').src=spot.url;
+  spot.source=null;old?.dispose();URL.revokeObjectURL(oldUrl);
+ }
+ return{restore,replace};
 }
 
 

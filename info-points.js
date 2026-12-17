@@ -37,7 +37,7 @@ export function createInfoPoints({camera,canvas,getState,authorize=async()=>fals
   editor.append(label,remove,feedback);return editor;
  }
  async function transaction(method,value){return sharedRecords('points',method,value);}
- function url(record){if(!urls.has(record.id))urls.set(record.id,URL.createObjectURL(record.blob));return urls.get(record.id);}
+ function url(record){if(typeof record.blob==='string')return record.blob;if(!urls.has(record.id))urls.set(record.id,URL.createObjectURL(record.blob));return urls.get(record.id);}
  function openImage(record){selected=record.id;showProduct(record);showImageLink(record);returnFocus=document.activeElement;$('infoImage').src=url(record);$('imageTitle').textContent=record.title;$('imageDialog').classList.remove('expanded');$('expandImage').textContent='Ampliar';$('imageDialog').showModal();}
  $('closeImage').onclick=()=>$('imageDialog').close();$('imageDialog').addEventListener('close',()=>returnFocus?.focus());$('expandImage').onclick=()=>{const on=$('imageDialog').classList.toggle('expanded');$('expandImage').textContent=on?'Ajustar':'Ampliar';};
  function cancel(){pending=null;creationAnchor=null;$('placeInfo').textContent='Cargar imagen y colocar punto';$('cancelPlacement').hidden=true;canvas.classList.remove('placing');status('Elegí una imagen y después marcá el elemento en el panorama.');}
@@ -66,30 +66,59 @@ export function createInfoPoints({camera,canvas,getState,authorize=async()=>fals
   const title=document.createElement('input'),replace=document.createElement('input'),save=document.createElement('button');
   title.value=record.title;title.maxLength=100;title.setAttribute('aria-label','Nombre del producto');
   replace.type='file';replace.accept='image/jpeg,image/png,image/webp,image/gif';
-  save.textContent='Guardar nombre e imagen';
-  save.onclick=async()=>{
-   if(busy||!await authorize()||!getState().editing)return;
-   const file=replace.files[0];
-   if(!title.value.trim()||file&&file.size>20*1024*1024){status('Indicá un nombre y usá una imagen de hasta 20 MB.');return}
-   busy=true;
+  save.textContent='Guardar nombre';
+  replace.setAttribute('aria-label','Reemplazar imagen');
+  const feedback=document.createElement('p');
+  feedback.setAttribute('role','status');
+  feedback.textContent='La imagen se guarda automáticamente al elegirla.';
+  replace.onchange=()=>{if(replace.files[0])persist(replace.files[0])};
+  save.onclick=()=>persist(null);
+  async function persist(file){
+   replace.value='';
+   if(busy){feedback.textContent='Esperá a que termine el guardado y volvé a intentar.';return}
+   if(file&&(!replace.accept.split(',').includes(file.type)||file.size>20*1024*1024)){
+    feedback.textContent='Usá JPG, PNG, WebP o GIF de hasta 20 MB.';return;
+   }
+   if(!file&&!title.value.trim()){feedback.textContent='Indicá un nombre.';return}
+   busy=replace.disabled=save.disabled=true;
+   let temporary;
    try{
-    if(file)(await createImageBitmap(file)).close();
-    const old=records.get(record.id),next={...old,title:title.value.trim(),blob:file||old.blob};
+    if(!await authorize()||!getState().editing)throw Error();
+    const old=records.get(record.id);
+    if(file){
+     temporary=URL.createObjectURL(file);
+     img.src=temporary;
+     preview.disabled=true;
+     feedback.textContent='Guardando imagen…';
+     await img.decode();
+    }
+    const next=file?{...old,blob:file}:{...old,title:title.value.trim()};
     await transaction('put',next);records.set(next.id,next);
-    if(file&&urls.has(next.id)){URL.revokeObjectURL(urls.get(next.id));urls.delete(next.id)}
+    if(file){
+     const previous=urls.get(next.id);
+     urls.set(next.id,temporary);temporary=null;
+     if(selected===next.id)$('infoImage').src=url(next);
+     if(previous)URL.revokeObjectURL(previous);
+     if(!img.isConnected)renderList();
+    }
     const b=buttons.get(next.id);if(b){b.title=next.title;b.setAttribute('aria-label',next.title)}
-    status('Ficha guardada.');renderList();
-   }catch{status('No se pudo guardar la ficha.')}finally{busy=false}
-  };
-  $('infoList').append(back,preview,title,'Reemplazar imagen',replace,save);
+    feedback.textContent=file?'Imagen actualizada y guardada.':'Nombre guardado.';
+    status(feedback.textContent);
+   }catch{
+    if(temporary){img.src=url(records.get(record.id));URL.revokeObjectURL(temporary)}
+    feedback.textContent='No se pudo guardar. Se conserva la ficha anterior.';
+    status(feedback.textContent);
+   }finally{busy=preview.disabled=replace.disabled=save.disabled=false}
+  }
+  $('infoList').append(back,preview,title,save,'Reemplazar imagen',replace,feedback);
  }
- function renderList(){const state=getState();$('infoList').replaceChildren();if(state.mode!=='pano')return;if(records.get(editingProduct)?.sceneId!==state.spot.id)editingProduct=null;
+ function renderList(){const state=getState();$('infoList').replaceChildren();if(!state.editing||state.mode!=='pano')return;if(records.get(editingProduct)?.sceneId!==state.spot.id)editingProduct=null;
  search.hidden=composer.hidden=!!editingProduct;
  let count=0;for(const record of records.values()){if(record.sceneId!==state.spot.id)continue;if(editingProduct&&record.id!==editingProduct)continue;
  if(!editingProduct&&!record.title.toLowerCase().includes(search.value.trim().toLowerCase()))continue;
  count++;const row=document.createElement('div');row.className='infoRow';const name=document.createElement('button');name.className='infoName';name.textContent=record.title;name.title='Previsualizar imagen';name.title='Editar ficha';name.onclick=()=>inspectProduct(record.id);
  if(!editingProduct){
-  const thumbnail=document.createElement('img');thumbnail.src=url(record);thumbnail.alt='';name.prepend(thumbnail);
+  const thumbnail=document.createElement('img');thumbnail.loading='lazy';thumbnail.src=typeof record.blob==='string'?record.blob+'?size=thumb':url(record);thumbnail.alt='';name.prepend(thumbnail);
   const view=document.createElement('button');view.textContent='Ver';view.onclick=()=>openImage(records.get(record.id));
   row.append(name,view);$('infoList').append(row);continue;
  }
@@ -108,7 +137,7 @@ export function createInfoPoints({camera,canvas,getState,authorize=async()=>fals
  canvas.addEventListener('contextmenu',async event=>{const s=getState();if(!s.editing||s.mode!=='pano'||busy)return;event.preventDefault();const direction=directionAt(event.clientX,event.clientY);if(!await authorize())return;const current=getState();if(!current.editing||current.mode!=='pano'||current.spot.id!==s.spot.id)return;cancel();creationAnchor={sceneId:s.spot.id,direction};$('pointEditor').hidden=false;$('infoForm').hidden=false;inspectProduct(null);composer.open=true;$('infoTitle').focus();$('placeInfo').textContent='Crear punto en la ubicación elegida';$('cancelPlacement').hidden=false;status('Ubicación elegida con clic derecho. Ingresá un nombre, cargá una imagen y pulsá Crear punto.');});
  window.addEventListener('keydown',event=>{if(event.key==='Escape'){cancelDrag();if(creationAnchor)cancel();}});
  function update(){const state=getState();for(const record of records.values()){let b=buttons.get(record.id);if(!b){b=document.createElement('button');b.className='infoHotspot';b.textContent='i';b.setAttribute('aria-label',record.title);b.title=record.title;wireHotspot(b,record.id);$('infoLayer').append(b);buttons.set(record.id,b);}if(state.mode!=='pano'||record.sceneId!==state.spot.id){b.hidden=true;continue;}const world=new THREE.Vector3().fromArray(dragging?.record.id===record.id&&dragging.direction?dragging.direction:record.direction).multiplyScalar(50).add(camera.position),p=world.project(camera);b.hidden=p.z< -1||p.z>1||Math.abs(p.x)>1.05||Math.abs(p.y)>1.05;if(!b.hidden){b.style.left=`${(p.x+1)*canvas.clientWidth/2}px`;b.style.top=`${(1-p.y)*canvas.clientHeight/2}px`;}}}
- transaction('getAll').then(list=>{for(const r of list){if(r.blob instanceof Blob&&Array.isArray(r.direction)&&r.direction.length===3&&r.direction.every(Number.isFinite))records.set(r.id,r);}sync();}).catch(()=>{dbError=true;$('placeInfo').disabled=true;status('El navegador bloqueó el guardado local. Habilitalo para crear puntos.');});
+ transaction('getAll').then(list=>{for(const r of list){if((r.blob instanceof Blob||typeof r.blob==='string')&&Array.isArray(r.direction)&&r.direction.length===3&&r.direction.every(Number.isFinite))records.set(r.id,r);}sync();}).catch(()=>{dbError=true;$('placeInfo').disabled=true;status('El navegador bloqueó el guardado local. Habilitalo para crear puntos.');});
  return{sync,update,placeAt,hasPending:()=>!!pending,cancel};
 }
 
