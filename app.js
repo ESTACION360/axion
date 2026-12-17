@@ -1,3 +1,4 @@
+import {mobileVersion} from './mobile-version.js';
 import {createEditor} from './editor.js';
 import {createDecorativeTraffic} from './decorative-traffic.js';
 import {createPanoramaGroups} from './panorama-groups.js';
@@ -18,10 +19,10 @@ const $=id=>document.getElementById(id), scene=new THREE.Scene();scene.backgroun
 const mobile=matchMedia('(pointer:coarse)').matches||innerWidth<700;
 const renderer=new THREE.WebGLRenderer({antialias:!mobile});
 function resolution(){
- renderer.setPixelRatio(Math.min(devicePixelRatio,mobile?1.5:1.7,mobile?Math.sqrt(950000/(innerWidth*innerHeight)):Infinity));
+ renderer.setPixelRatio(Math.min(devicePixelRatio,mobile?1.35:1.7,mobile?Math.sqrt(600000/(innerWidth*innerHeight)):Infinity));
 }
 resolution();renderer.setSize(innerWidth,innerHeight);renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.NoToneMapping;$('viewer').appendChild(renderer.domElement);
-const camera=new THREE.PerspectiveCamera(48,innerWidth/innerHeight,.08,2000), controls=new OrbitControls(camera,renderer.domElement);controls.enableDamping=true;controls.dampingFactor=.09;controls.maxPolarAngle=Math.PI*.49;controls.minDistance=.6;controls.zoomToCursor=true;
+const camera=new THREE.PerspectiveCamera(48,innerWidth/innerHeight,.08,2000), controls=new OrbitControls(camera,renderer.domElement);controls.enableDamping=true;controls.dampingFactor=.09;controls.maxPolarAngle=Math.PI*.49;controls.minDistance=.6;controls.zoomToCursor=false;controls.enablePan=false;
 // Fixed architectural face tones: no lights, shadows, textures or source materials.
 const clayMaterial=new THREE.ShaderMaterial({
  side:THREE.DoubleSide,
@@ -30,8 +31,9 @@ const clayMaterial=new THREE.ShaderMaterial({
   vFaceNormal=normalize(normalMatrix*normal);
   gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);
  }`,
- uniforms:{floorTone:{value:1},buildingAlpha:{value:1}},
+ uniforms:{environmentTone:{value:1},floorTone:{value:1},buildingAlpha:{value:1}},
  fragmentShader:`varying vec3 vFaceNormal;
+ uniform float environmentTone;
  uniform float floorTone;
  uniform float buildingAlpha;
  void main(){
@@ -47,7 +49,7 @@ const clayMaterial=new THREE.ShaderMaterial({
    vec3 upView=viewMatrix[1].xyz;
    albedo=mix(1.0,floorTone/0.90,smoothstep(0.85,0.98,abs(dot(n,upView))));
   }
-  float tone=albedo*(ambient+0.36*diffuse);
+  float tone=environmentTone*albedo*(ambient+0.36*diffuse);
   gl_FragColor=vec4(vec3(tone*0.975,tone*0.987,tone),buildingAlpha);
   #include <colorspace_fragment>
  }`
@@ -55,34 +57,36 @@ const clayMaterial=new THREE.ShaderMaterial({
 // Losas y pavimentos de Axion. Line004 contiene varias mallas.
 const floorNames=new Set(['Line004','Object002','Shape001','Shape002','Box021','Line007']);
 const floorMaterial=clayMaterial.clone();
-const floorKey='axion-floor-lightness-v1';
-const floorPanel=document.createElement('section');
-floorPanel.id='floorEditor';
-floorPanel.innerHTML=`<label for="floorLight">Claridad del piso <output id="floorValue" for="floorLight"></output></label>
- <input id="floorLight" type="range" min="0" max="100" step="1">
+floorMaterial.uniforms.floorTone.value=0.745;
+const environmentMaterial=clayMaterial.clone();
+const environmentKey='macro-environment-lightness-v1';
+const environmentPanel=document.createElement('section');
+environmentPanel.id='environmentEditor';
+environmentPanel.innerHTML=`<label for="environmentLight">Claridad del entorno <output id="environmentValue" for="environmentLight"></output></label>
+ <p>Edificios y árboles</p><input id="environmentLight" type="range" min="0" max="100" step="1">
  <div><span>Oscuro</span><span>Claro</span></div>
- <button type="button" id="floorReset">Restablecer tono</button>
- <p role="status" id="floorStatus"></p>`;
-$('pointEditor').querySelector('.editorHeading').after(floorPanel);
-const floorLight=$('floorLight');
-function previewFloor(value){
- floorLight.value=value;
- $('floorValue').value=floorLight.value+' %';
- floorMaterial.uniforms.floorTone.value=0.345+floorLight.valueAsNumber*0.005;
+ <button type="button" id="environmentReset">Restablecer tono</button>
+ <p role="status" id="environmentStatus"></p>`;
+$('pointEditor').querySelector('.editorHeading').after(environmentPanel);
+const environmentLight=$('environmentLight');
+function previewEnvironment(value){
+ environmentLight.value=value;
+ $('environmentValue').value=environmentLight.value+' %';
+ environmentMaterial.uniforms.environmentTone.value=0.16+environmentLight.valueAsNumber*0.0084;
 }
-const savedLight=Number(sharedStorage.getItem(floorKey)??60);
-previewFloor(Number.isFinite(savedLight)?savedLight:60);
-let floorWrites=Promise.resolve();
-function saveFloor(){
- const value=floorLight.value;
- $('floorStatus').textContent='Guardando…';
- floorWrites=floorWrites.then(()=>sharedStorage.setItem(floorKey,value)).then(()=>{
-  if(value===floorLight.value)$('floorStatus').textContent='Tono guardado.';
- }).catch(error=>{$('floorStatus').textContent=error.message;});
+const savedLight=Number(sharedStorage.getItem(environmentKey)??60);
+previewEnvironment(Number.isFinite(savedLight)?savedLight:60);
+let environmentWrites=Promise.resolve();
+function saveEnvironment(){
+ const value=environmentLight.value;
+ $('environmentStatus').textContent='Guardando…';
+ environmentWrites=environmentWrites.then(()=>sharedStorage.setItem(environmentKey,value)).then(()=>{
+  if(value===environmentLight.value)$('environmentStatus').textContent='Tono guardado.';
+ }).catch(error=>{$('environmentStatus').textContent=error.message;});
 }
-floorLight.oninput=()=>previewFloor(floorLight.value);
-floorLight.onchange=saveFloor;
-$('floorReset').onclick=()=>{previewFloor(60);saveFloor();};
+environmentLight.oninput=()=>previewEnvironment(environmentLight.value);
+environmentLight.onchange=saveEnvironment;
+$('environmentReset').onclick=()=>{previewEnvironment(60);saveEnvironment();};
 const roofObjects=[];let roofHidden=false;
 $('roofToggle').onclick=()=>{
  roofHidden=!roofHidden;
@@ -94,7 +98,7 @@ $('roofToggle').onclick=()=>{
 // Nombres de las dos torres y sus piezas en la primera maqueta de Axion.
 const legacyBuildings={Box3036:'Edificio_02_-_Terrazas_y_torre',Box3037:'Edificio_unido'};
 const buildings=new Map(),targets=[];
-const buildingMaterial=clayMaterial.clone();
+const buildingMaterial=environmentMaterial.clone();
 buildingMaterial.transparent=true;
 buildingMaterial.forceSinglePass=true;
 buildingMaterial.depthWrite=false;
@@ -122,6 +126,7 @@ function prepareVisibility(meshes){
    }
    const building=buildings.get(key);
    building.parts.push(mesh);
+   mesh.material=environmentMaterial;
    building.bounds.expandByObject(mesh,true);
    continue;
   }
@@ -145,6 +150,7 @@ function applyFade(building){
  if(!building.fade&&!building.material)return;
  if(!building.material){
   building.material=buildingMaterial.clone();
+  building.material.uniforms.environmentTone=environmentMaterial.uniforms.environmentTone;
   building.depths=building.parts.map(mesh=>{
    const depth=new THREE.Mesh(mesh.geometry,buildingDepth);
    depth.raycast=()=>{};depth.renderOrder=-2;
@@ -155,7 +161,7 @@ function applyFade(building){
  if(building.fading!==fading){
   building.fading=fading;
   building.parts.forEach((mesh,i)=>{
-   mesh.material=fading?building.material:clayMaterial;
+   mesh.material=fading?building.material:environmentMaterial;
    mesh.renderOrder=fading?-1:0;
    if(fading)mesh.add(building.depths[i]);else mesh.remove(building.depths[i]);
   });
@@ -166,14 +172,19 @@ function updateVisibility(now){
  if(!buildings.size||mode!=='model')return;
  camera.updateMatrixWorld();
  view.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
- const changed=!previousView.equals(view)&&now-lastCheck>=65;
+ const changed=!previousView.equals(view)&&now-lastCheck>=(mobile?100:65);
  if(changed){previousView.copy(view);lastCheck=now;}
  const dt=Math.min(0.05,(now-lastVisibility)/1000);
  lastVisibility=now;
 
  if(changed){
   let visible=0;
-  for(const building of buildings.values())building.covered=0;
+  const candidates=[];
+  const area=new THREE.Box3().setFromPoints(targets).expandByPoint(camera.position);
+  for(const building of buildings.values()){
+   building.covered=0;
+   if(area.intersectsBox(building.bounds))candidates.push(building);
+  }
   for(const p of targets){
    projection.copy(p).applyMatrix4(view);
    if(Math.max(Math.abs(projection.x),Math.abs(projection.y),Math.abs(projection.z))>1)continue;
@@ -181,7 +192,7 @@ function updateVisibility(now){
    direction.subVectors(p,camera.position);
    sight.far=direction.length()-0.05;
    sight.set(camera.position,direction.normalize());
-   for(const building of buildings.values()){
+   for(const building of candidates){
     if(!sight.ray.intersectBox(building.bounds,hitPoint))continue;
     if(hitPoint.distanceTo(camera.position)>sight.far&&!building.bounds.containsPoint(camera.position))continue;
     hits.length=0;
@@ -248,6 +259,7 @@ function applyMaquetteStyle(root){
   if(!o.geometry.attributes.normal)o.geometry.computeVertexNormals();
  }
  prepareVisibility(meshes);
+ if(mobile)root.traverse(o=>{if(o.matrixAutoUpdate){o.updateMatrix();o.matrixAutoUpdate=false;}});
  for(const mesh of meshes){
   if(mesh.name==='AleroGlow_core')mesh.material=neonMaterial;
   if(/^AleroGlow_(inner|outer)$/.test(mesh.name)){
@@ -282,12 +294,12 @@ homePanel.innerHTML=`<h3>Vista de inicio</h3>
  <button type="button" id="saveHome">Guardar vista actual</button>
  <button type="button" id="autoHome">Restablecer vista automática</button>
  <p role="status" id="homeStatus"></p>`;
-floorPanel.before(homePanel);
+environmentPanel.before(homePanel);
 const limitKey='macro-max-distance-v1';
 let automaticDistance;
 homePanel.insertAdjacentHTML('beforeend',`
- <h3>Límite de zoom y desplazamiento</h3>
- <p>La misma distancia limita el zoom y cuánto podés mover el centro de la vista desde el encuadre inicial.</p>
+ <h3>Alejamiento máximo</h3>
+ <p>La cámara gira alrededor de la estación. Este límite controla cuánto podés alejarte.</p>
  <p id="zoomLimit"></p>
  <button type="button" id="setLimit">Usar distancia actual como límite</button>
  <button type="button" id="clearLimit">Restablecer límite automático</button>
@@ -298,7 +310,7 @@ function applyLimit(max){
  const custom=Number.isFinite(saved)&&saved>=controls.minDistance&&saved<=max;
  controls.maxDistance=custom?saved:max;
  controls.cursor.copy(homeTarget);
- controls.maxTargetRadius=controls.maxDistance;
+ controls.maxTargetRadius=0;
  $('zoomLimit').textContent=(custom?'Límite guardado':'Automático')+' · '+controls.maxDistance.toLocaleString('es-AR',{maximumFractionDigits:2})+' m';
  $('clearLimit').hidden=!custom;
 }
@@ -326,7 +338,7 @@ function loadHome(){
   if(!saved||![saved.position,saved.target].every(a=>Array.isArray(a)&&a.length===3&&a.every(Number.isFinite)))return;
   const pos=new THREE.Vector3().fromArray(saved.position),target=new THREE.Vector3().fromArray(saved.target);
   if(pos.distanceTo(target)<controls.minDistance)return;
-  homePos.copy(pos);homeTarget.copy(target);
+  homePos.copy(pos).sub(target).add(homeTarget);
  }catch{ $('homeStatus').textContent='Se usó el encuadre automático.'; }
 }
 async function saveHome(automatic){
@@ -334,7 +346,7 @@ async function saveHome(automatic){
   $('homeStatus').textContent='Esperá a que termine el movimiento de la cámara.';return;
  }
  const position=(automatic?autoPos:camera.position).clone();
- const target=(automatic?autoTarget:controls.target).clone();
+ const target=autoTarget.clone();
  $('saveHome').disabled=$('autoHome').disabled=true;
  $('homeStatus').textContent='Guardando…';
  try{
@@ -387,7 +399,27 @@ $('openSelected').onclick=()=>enter(selectedSpot.id);
 const infoPoints=createInfoPoints({camera,canvas:renderer.domElement,authorize:()=>editorAuth.ensure(),getState:()=>({mode,editing,spot:activeSpot})});
 const panoramaLinks=createPanoramaLinks({camera,canvas:renderer.domElement,spots,authorize:()=>editorAuth.ensure(),getState:()=>({mode,editing,spot:activeSpot}),navigate:enter,cancelInfo:()=>infoPoints.cancel()});
 $('placeInfo').addEventListener('click',()=>panoramaLinks.cancel());
+const viewKey=id=>'panorama-view-v1-'+id;
+function restoreView(spot){
+ const view=spot.initialView;
+ yaw=view?.yaw??spot.yaw;pitch=view?.pitch??0;
+ camera.rotation.set(pitch,yaw,0,'YXZ');
+ camera.fov=view?.fov??78;camera.updateProjectionMatrix();exitPull=0;
+}
+async function savePanoramaView(){
+ if(!editing||mode!=='pano'||transition)throw Error('Esperá a que termine la transición.');
+ const spot=activeSpot,view={yaw,pitch,fov:camera.fov};
+ await sharedStorage.setItem(viewKey(spot.id),JSON.stringify(view));
+ spot.initialView=view;
+}
 function registerPanorama(spot){
+ try{
+  const view=JSON.parse(sharedStorage.getItem(viewKey(spot.id))||'null');
+  if(view&&[view.yaw,view.pitch,view.fov].every(Number.isFinite)&&Math.abs(view.pitch)<=1.4&&view.fov>=40&&view.fov<=100){
+   spot.initialView=view;
+  }
+ }catch{}
+
  try{const names=JSON.parse(sharedStorage.getItem(nameKey)||'{}'),saved=JSON.parse(sharedStorage.getItem(positionKey)||'{}');if(typeof names[spot.id]==='string'&&names[spot.id].trim())spot.title=names[spot.id];const position=saved[spot.id];if(Array.isArray(position)&&position.length===3&&position.every(n=>Number.isFinite(n)&&Math.abs(n)<=500))spot.pos.fromArray(position);}catch{}
  spots.push(spot);addMarker(spot);
  for(const id of ['pointSelect','renameSelect']){const option=document.createElement('option');option.value=spot.id;option.textContent=spot.title;$(id).append(option);}
@@ -402,7 +434,7 @@ let panoramaGroups,decorativeTraffic;
 let editor;
 function ui(){
  if(mode==="pano"||mode==="model")releaseUnused();
- floorPanel.hidden=mode!=='model';
+ environmentPanel.hidden=mode!=='model';
  homePanel.hidden=mode!=='model';
  panoramaGroups?.sync();
  $('mobilePanoTitle').textContent=activeSpot.title;$('mobilePanoTitle').hidden=mode!=='pano';
@@ -413,7 +445,7 @@ function ui(){
 
 function animateTo(end,target,duration,done){transition={start:performance.now(),duration,from:camera.position.clone(),to:end.clone(),q0:camera.quaternion.clone(),q1:new THREE.Quaternion(),done};const temp=camera.clone();temp.position.copy(end);temp.lookAt(target);transition.q1.copy(temp.quaternion);controls.enabled=false;}
 const panoramaFade=document.createElement('div');panoramaFade.id='panoramaFade';panoramaFade.setAttribute('aria-hidden','true');document.body.append(panoramaFade);
-function switchPanorama(spot){activeSpot=spot;panoPos.copy(spot.pos);camera.position.copy(panoPos);pano.position.copy(panoPos);pano.material.map=spot.texture;pano.material.needsUpdate=true;pano.rotation.y=spot.rotation;yaw=spot.yaw;pitch=0;camera.rotation.set(pitch,yaw,0,'YXZ');camera.fov=78;camera.updateProjectionMatrix();exitPull=0;if(editing)nameField(spot.id);if(innerWidth<=650)$('closeMenu').click();ui();}
+function switchPanorama(spot){activeSpot=spot;panoPos.copy(spot.pos);camera.position.copy(panoPos);pano.position.copy(panoPos);pano.material.map=spot.texture;pano.material.needsUpdate=true;pano.rotation.y=spot.rotation;restoreView(spot);if(editing)nameField(spot.id);if(innerWidth<=650)$('closeMenu').click();ui();}
 const notice=document.createElement('div');
 notice.setAttribute('role','status');
 notice.style.cssText='position:fixed;top:12%;left:50%;transform:translateX(-50%);background:#242a30;color:white;padding:10px 16px;border-radius:12px;z-index:8;pointer-events:none';
@@ -468,11 +500,11 @@ async function enter(id=activeSpot.id){
   transition={fadeTarget:spot,start:performance.now(),duration:matchMedia('(prefers-reduced-motion: reduce)').matches?120:700,switched:false};panoramaFade.style.pointerEvents='auto';return;
  }
  if(mode!=='model')return;
- activeSpot=spot;if(editing)nameField(spot.id);if(innerWidth<=650)$('closeMenu').click();panoPos.copy(spot.pos);lookDir.set(-Math.sin(spot.yaw),0,-Math.cos(spot.yaw));
+ activeSpot=spot;if(editing)nameField(spot.id);if(innerWidth<=650)$('closeMenu').click();panoPos.copy(spot.pos);lookDir.subVectors(panoPos,camera.position).normalize();
  pano.position.copy(panoPos);pano.material.map=spot.texture;pano.material.needsUpdate=true;pano.rotation.y=spot.rotation;pano.material.opacity=0;
- mode='entering';ui();const end=panoPos.clone();animateTo(end,end.clone().add(lookDir),1900,()=>{mode='pano';model.visible=false;marker.visible=false;pano.visible=true;camera.position.copy(panoPos);yaw=spot.yaw;pitch=0;camera.fov=78;camera.updateProjectionMatrix();exitPull=0;ui();});
+ mode='entering';marker.visible=false;ui();const end=panoPos.clone();animateTo(end,end.clone().add(lookDir),1900,()=>{mode='pano';model.visible=false;marker.visible=false;pano.visible=true;camera.position.copy(panoPos);restoreView(spot);ui();});
 }
-function leave(full=false,next=null){loadingSpot=null;notice.hidden=true;if(!ready||transition)return;if(mode==='model'){if(full)reset();return;}if(mode!=='pano')return;mode='leaving';ui();pano.visible=true;pano.material.opacity=1;model.visible=true;marker.visible=true;camera.fov=48;camera.updateProjectionMatrix();const dest=full?limitedHome():panoPos.clone().add(new THREE.Vector3(8,10,13).clampLength(0,controls.maxDistance));const target=full?homeTarget:panoPos;animateTo(dest,target,1600,()=>{pano.visible=false;mode='model';controls.target.copy(target);controls.enabled=true;controls.update();lastExit=performance.now();ui();if(next)enter(next);});}
+function leave(full=false,next=null){loadingSpot=null;notice.hidden=true;if(!ready||transition)return;if(mode==='model'){if(full)reset();return;}if(mode!=='pano')return;mode='leaving';ui();pano.visible=true;pano.material.opacity=1;model.visible=true;marker.visible=true;camera.fov=48;camera.updateProjectionMatrix();const target=homeTarget;const dest=full?limitedHome():target.clone().add(new THREE.Vector3(8,10,13).clampLength(0,controls.maxDistance));animateTo(dest,target,1600,()=>{pano.visible=false;mode='model';controls.target.copy(target);controls.enabled=true;controls.update();lastExit=performance.now();ui();if(next)enter(next);});}
 function reset(){loadingSpot=null;notice.hidden=true;if(!ready||transition)return;if(mode==='pano'){leave(true);return;}animateTo(limitedHome(),homeTarget,1100,()=>{controls.target.copy(homeTarget);controls.enabled=true;controls.update();});}
 function zoom(delta){if(!ready||transition)return;if(mode==='pano'){camera.fov=THREE.MathUtils.clamp(camera.fov+delta*5,40,100);camera.updateProjectionMatrix();if(delta>0&&camera.fov>=100){exitPull+=delta;if(exitPull>=3&&!editing)leave();}else exitPull=0;}else{const offset=camera.position.clone().sub(controls.target);offset.multiplyScalar(delta>0?1.17:.85).clampLength(controls.minDistance,controls.maxDistance);camera.position.copy(controls.target).add(offset);controls.update();}}
 $('overview').onclick=()=>mode==='pano'?leave(true):reset();$('home').onclick=reset;$('plus').onclick=()=>zoom(-1);$('minus').onclick=()=>zoom(1);$('fullscreen').onclick=()=>{const p=document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();p?.catch(()=>{});};$('closeMenu').onclick=()=>{$('panel').hidden=true;$('openMenu').hidden=false;if(editing)$('pointEditor').hidden=false;};$('openMenu').onclick=()=>{$('panel').hidden=false;$('openMenu').hidden=true;if(editing&&innerWidth<=650)$('pointEditor').hidden=true;};if(innerWidth<650)$('closeMenu').click();
@@ -502,7 +534,7 @@ function release(e){
  down=null;
 }
 renderer.domElement.addEventListener('pointerup',release);renderer.domElement.addEventListener('pointercancel',e=>{pointers.delete(e.pointerId);down=null;lastMarkerTap=null;});
-renderer.domElement.addEventListener('dblclick',e=>{if(editing||mode!=='model')return;const spot=hitsMarker(e);if(spot){enter(spot.id);return;}mouse.set(e.clientX/innerWidth*2-1,-e.clientY/innerHeight*2+1);ray.setFromCamera(mouse,camera);const hit=ray.intersectObject(model,true)[0];if(hit){controls.target.copy(hit.point);controls.update();}});
+renderer.domElement.addEventListener('dblclick',e=>{if(editing||mode!=='model')return;const spot=hitsMarker(e);if(spot)enter(spot.id);});
 window.addEventListener('resize',()=>{resolution();camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
 async function cachedModel(url){
  const db=await new Promise((resolve,reject)=>{
@@ -524,6 +556,13 @@ async function cachedModel(url){
  }finally{db.close()}
 }
 async function loadStation(url,progress){
+ if(mobile&&url==='./model.glb?v='+mobileVersion){
+  try{
+   const path='./mobile.glb?v='+mobileVersion;
+   const bytes=await cachedModel(path).catch(async()=>{const res=await fetch(path);if(!res.ok)throw Error();return res.arrayBuffer()});
+   return await new GLTFLoader().parseAsync(bytes,'./');
+  }catch{/* Volver al modelo completo si la variante móvil no está disponible. */}
+ }
  if(url.includes('?v=')){
   try{
    const bytes=await cachedModel(url);
@@ -538,11 +577,30 @@ async function loadStation(url,progress){
  document.querySelector('.panelNote').textContent='Plantilla vacía. Guardá tu maqueta como public/model.glb y recargá la página. Para agregar panoramas, abrí Ajustes y activá el modo edición.';
  return {scene:new THREE.Group().add(ground)};
 }
-Promise.all([loadStation(modelURL,p=>{$('loadText').textContent=p.total?`Cargando maqueta · ${Math.round(p.loaded/p.total*100)}%`:`Cargando maqueta · ${(p.loaded/1048576).toFixed(1)} MB`;if(p.loaded===p.total)$('loadText').textContent='Preparando geometría 3D…';}),Promise.all(spots.map(s=>new THREE.TextureLoader().loadAsync(s.url)))]).then(async([gltf,textures])=>{model=gltf.scene;scene.add(model);applyMaquetteStyle(model);model.traverse(o=>{if(o.name.trim().toLowerCase()==='techo')roofObjects.push(o);});$('roofToggle').disabled=roofObjects.length===0;const box=new THREE.Box3().setFromObject(model),size=box.getSize(new THREE.Vector3());box.getCenter(homeTarget);origin.pos.set(homeTarget.x,box.min.y+1.65,homeTarget.z);const d=Math.max(size.x,size.z)*1.02;homePos.copy(homeTarget).add(new THREE.Vector3(d*.6,d*.75,d*.9));loadHome();camera.position.copy(homePos);controls.target.copy(homeTarget);applyLimit(d*4);camera.far=Math.max(1000,d*12);camera.updateProjectionMatrix();controls.update();textures.forEach((texture,i)=>{texture.colorSpace=THREE.SRGBColorSpace;spots[i].texture=texture;});const texture=textures[0];pano=new THREE.Mesh(new THREE.SphereGeometry(80,64,40),new THREE.MeshBasicMaterial({map:texture||null,side:THREE.BackSide,transparent:true}));pano.scale.x=-1;pano.position.copy(panoPos);pano.rotation.y=-Math.PI/2;pano.visible=false;scene.add(pano);await panoramaLibrary.restore();ready=true;$('editToggle').disabled=false;mode='model';ui();minimumLogoTime.then(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>{const cover=$('loader');if(!cover.classList.contains('failed')){cover.classList.add('finished');setTimeout(preloadNext,1800);setTimeout(()=>cover.hidden=true,350);}})));const params=new URLSearchParams(location.search);if(params.has('edit')||params.get('editor')==='denied'){history.replaceState(null,'',location.pathname);$('editToggle').click();}}).catch(err=>{$('loader').classList.add('failed');$('loadText').textContent='No se pudo cargar el recorrido';$('loader').querySelector('p').textContent='Recargá la página para volver a intentarlo.';console.error(err);});
-let lastFrame=0;
+Promise.all([loadStation(modelURL,p=>{$('loadText').textContent=p.total?`Cargando maqueta · ${Math.round(p.loaded/p.total*100)}%`:`Cargando maqueta · ${(p.loaded/1048576).toFixed(1)} MB`;if(p.loaded===p.total)$('loadText').textContent='Preparando geometría 3D…';}),Promise.all(spots.map(s=>new THREE.TextureLoader().loadAsync(s.url)))]).then(async([gltf,textures])=>{model=gltf.scene;scene.add(model);applyMaquetteStyle(model);model.traverse(o=>{if(o.name.trim().toLowerCase()==='techo')roofObjects.push(o);});$('roofToggle').disabled=roofObjects.length===0;const box=new THREE.Box3().setFromObject(model),size=box.getSize(new THREE.Vector3());const stationBox=targets.length?new THREE.Box3().setFromPoints(targets):box;stationBox.getCenter(homeTarget);origin.pos.set(homeTarget.x,box.min.y+1.65,homeTarget.z);const d=Math.max(size.x,size.z)*1.02;const framing=Math.max(1,stationBox.getSize(new THREE.Vector3()).length);homePos.copy(homeTarget).add(new THREE.Vector3(.6,.75,.9).multiplyScalar(framing));loadHome();camera.position.copy(homePos);controls.target.copy(homeTarget);applyLimit(d*4);camera.far=Math.max(1000,d*12);camera.updateProjectionMatrix();controls.update();textures.forEach((texture,i)=>{texture.colorSpace=THREE.SRGBColorSpace;spots[i].texture=texture;});const texture=textures[0];pano=new THREE.Mesh(new THREE.SphereGeometry(80,64,40),new THREE.MeshBasicMaterial({map:texture||null,side:THREE.BackSide,transparent:true}));pano.scale.x=-1;pano.position.copy(panoPos);pano.rotation.y=-Math.PI/2;pano.visible=false;scene.add(pano);await panoramaLibrary.restore();ready=true;$('editToggle').disabled=false;mode='model';ui();minimumLogoTime.then(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>{const cover=$('loader');if(!cover.classList.contains('failed')){cover.classList.add('finished');setTimeout(preloadNext,1800);setTimeout(()=>cover.hidden=true,350);}})));const params=new URLSearchParams(location.search);if(params.has('edit')||params.get('editor')==='denied'){history.replaceState(null,'',location.pathname);$('editToggle').click();}}).catch(err=>{$('loader').classList.add('failed');$('loadText').textContent='No se pudo cargar el recorrido';$('loader').querySelector('p').textContent='Recargá la página para volver a intentarlo.';console.error(err);});
+let lastFrame=0,lastDraw=0,movingUntil=0;
+const lastCamera=new THREE.Matrix4();
+function drawMobile(now){
+ if(!mobile)return true;
+ camera.updateMatrixWorld();
+ if(!lastCamera.equals(camera.matrixWorld)){
+  lastCamera.copy(camera.matrixWorld);
+  movingUntil=now+1150;
+ }
+ if(!transition&&!editing&&now>movingUntil&&now-lastDraw<150)return false;
+ lastDraw=now;
+ return true;
+}
 renderer.setAnimationLoop(()=>{const now=performance.now();
-if(!ready||document.hidden||mobile&&now-lastFrame<30)return;
-lastFrame=now;if(transition?.fadeTarget){const t=Math.min((now-transition.start)/transition.duration,1);panoramaFade.style.opacity=String(Math.sin(t*Math.PI));if(t>=.5&&!transition.switched){transition.switched=true;switchPanorama(transition.fadeTarget);}if(t===1){transition=null;panoramaFade.style.opacity='0';panoramaFade.style.pointerEvents='none';}}else if(transition){const t=Math.min((now-transition.start)/transition.duration,1),s=t*t*(3-2*t);camera.position.lerpVectors(transition.from,transition.to,s);camera.quaternion.slerpQuaternions(transition.q0,transition.q1,s);if(mode==='leaving'){pano.material.opacity=Math.max(0,1-t/.4);}if(mode==='entering'&&t>.78){pano.visible=true;pano.material.opacity=(t-.78)/.22;}if(t===1){const cb=transition.done;transition=null;if(pano)pano.material.opacity=1;cb();}}else if(mode==='pano'){camera.rotation.set(pitch,yaw,0,'YXZ');}else if(mode==='model'){controls.update();if(spots.length&&!loadingSpot&&!editing&&now-lastExit>2000&&camera.position.distanceToSquared(limitedHome())>0.0001){const nearest=spots.reduce((a,b)=>camera.position.distanceTo(a.pos)<camera.position.distanceTo(b.pos)?a:b);if(camera.position.distanceTo(nearest.pos)<4)enter(nearest.id);}}for(const spot of spots)spot.ring.scale.setScalar(1+Math.sin(now*.002)*.06);decorativeTraffic?.update(now,mode==='model'&&!editing);updateVisibility(now);renderer.render(scene,camera);infoPoints.update();panoramaLinks.update();});
+if(!ready||document.hidden||mobile&&now-lastFrame<15)return;
+lastFrame=now;if(transition?.fadeTarget){const t=Math.min((now-transition.start)/transition.duration,1);panoramaFade.style.opacity=String(Math.sin(t*Math.PI));if(t>=.5&&!transition.switched){transition.switched=true;switchPanorama(transition.fadeTarget);}if(t===1){transition=null;panoramaFade.style.opacity='0';panoramaFade.style.pointerEvents='none';}}else if(transition){const t=Math.min((now-transition.start)/transition.duration,1),s=t*t*(3-2*t);camera.position.lerpVectors(transition.from,transition.to,s);camera.quaternion.slerpQuaternions(transition.q0,transition.q1,s);if(mode==='leaving'){pano.material.opacity=Math.max(0,1-t/.4);}if(mode==='entering'){
+ const fade=THREE.MathUtils.smoothstep(t,0.7,0.88);
+ panoramaFade.style.opacity=String(t<0.88?fade:1-THREE.MathUtils.smoothstep(t,0.88,1));
+ if(t>=0.88){
+  model.visible=false;pano.visible=true;pano.material.opacity=1;
+  camera.position.copy(panoPos);restoreView(activeSpot);
+ }
+}if(t===1){const cb=transition.done;transition=null;if(pano)pano.material.opacity=1;cb();}}else if(mode==='pano'){camera.rotation.set(pitch,yaw,0,'YXZ');}else if(mode==='model'){controls.update();if(spots.length&&!loadingSpot&&!editing&&now-lastExit>2000&&camera.position.distanceToSquared(limitedHome())>0.0001){const nearest=spots.reduce((a,b)=>camera.position.distanceTo(a.pos)<camera.position.distanceTo(b.pos)?a:b);if(camera.position.distanceTo(nearest.pos)<4)enter(nearest.id);}}if(!drawMobile(now))return;for(const spot of spots)spot.ring.scale.setScalar(1+Math.sin(now*.002)*.06);decorativeTraffic?.update(now,mode==='model'&&!editing);updateVisibility(now);renderer.render(scene,camera);infoPoints.update();panoramaLinks.update();});
 
 
 
@@ -566,7 +624,7 @@ panoramaGroups=createPanoramaGroups({spots,authorize:()=>editorAuth.ensure(),get
 
 
 
-editor=createEditor({spots,state:()=>({editing,mode,spot:activeSpot}),select:selectPoint,preview:()=>setEditing(false),restore:()=>setEditing(true),authorize:()=>editorAuth.ensure(),
+editor=createEditor({spots,savePanoramaView,state:()=>({editing,mode,spot:activeSpot}),select:selectPoint,preview:()=>setEditing(false),restore:()=>setEditing(true),authorize:()=>editorAuth.ensure(),
  async replaceImage(spot,file){
   await panoramaLibrary.replace(spot,file);
   if(spot===activeSpot){pano.material.map=spot.texture;pano.material.needsUpdate=true;}

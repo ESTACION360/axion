@@ -62,13 +62,13 @@ body.editing .infoHotspot{cursor:grab;touch-action:none;user-select:none}body.ed
 #infoImageLink{display:block;width:fit-content;margin:auto}#infoImageLink[href]{cursor:pointer}#infoImageLink:focus-visible{outline:3px solid #ef493f;outline-offset:3px}.infoLinkEditor{padding:8px 0 12px;border-bottom:1px solid #eceff1}#pointEditor .infoLinkEditor input{padding:9px;margin-bottom:3px}#pointEditor .infoLinkEditor button{background:#f0f2f4}#infoImageLink #infoImage{max-width:100%}
 #panoramaFade{position:absolute;inset:0;background:#101419;z-index:1;opacity:0;pointer-events:none}
 
-#floorEditor{padding:12px 0;border-bottom:1px solid #dde3ea}
-#floorEditor label,#floorEditor div{display:flex;justify-content:space-between;align-items:center}
-#floorEditor label{font-weight:600}
-#floorEditor div,#floorEditor p{color:#647080;font-size:12px}
-#pointEditor #floorLight{width:100%;padding:0;margin:12px 0 4px;accent-color:#ef493f;cursor:pointer}
-#pointEditor #floorReset{margin-top:12px;background:#eef1f4;color:#293139}
-#floorEditor p:empty{display:none}
+#environmentEditor{padding:12px 0;border-bottom:1px solid #dde3ea}
+#environmentEditor label,#environmentEditor div{display:flex;justify-content:space-between;align-items:center}
+#environmentEditor label{font-weight:600}
+#environmentEditor div,#environmentEditor p{color:#647080;font-size:12px}
+#pointEditor #environmentLight{width:100%;padding:0;margin:12px 0 4px;accent-color:#ef493f;cursor:pointer}
+#pointEditor #environmentReset{margin-top:12px;background:#eef1f4;color:#293139}
+#environmentEditor p:empty{display:none}
 
 #loader{position:fixed;z-index:10000;background:white;transition:opacity .32s ease;text-align:center;padding:20px}
 #loader.finished{opacity:0;pointer-events:none}
