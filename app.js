@@ -373,6 +373,9 @@ function addStationEdges(root,meshes){
   const geometry=new THREE.BufferGeometry();
   geometry.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
   const lines=new THREE.LineSegments(geometry,ink);
+  // Dibujar sobre la estación opaca antes de que los edificios translúcidos
+  // escriban profundidad (-2) y apliquen su color (-1).
+  lines.renderOrder=-3;
   lines.raycast=()=>{};
   parent.add(lines);
  }
