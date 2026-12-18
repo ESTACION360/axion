@@ -15,50 +15,117 @@ const logo=document.querySelector('.loadingLogo img');
 const minimumLogoTime=logo.decode().catch(()=>{}).then(()=>new Promise(resolve=>{
  requestAnimationFrame(()=>setTimeout(resolve,5000));
 }));
-const $=id=>document.getElementById(id), scene=new THREE.Scene();scene.background=new THREE.Color('#eef0f2');
+const $=id=>document.getElementById(id), scene=new THREE.Scene();scene.background=new THREE.Color('#efefed');
 const mobile=matchMedia('(pointer:coarse)').matches||innerWidth<700;
-const renderer=new THREE.WebGLRenderer({antialias:!mobile});
+const renderer=new THREE.WebGLRenderer({antialias:true});
 function resolution(){
- renderer.setPixelRatio(Math.min(devicePixelRatio,mobile?1.35:1.7,mobile?Math.sqrt(600000/(innerWidth*innerHeight)):Infinity));
+ renderer.setPixelRatio(Math.min(Math.max(devicePixelRatio,mobile?1:1.35),mobile?1.6:2,Math.max(1,Math.sqrt((mobile?850000:4200000)/(innerWidth*innerHeight)))));
 }
 resolution();renderer.setSize(innerWidth,innerHeight);renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.NoToneMapping;$('viewer').appendChild(renderer.domElement);
-const camera=new THREE.PerspectiveCamera(48,innerWidth/innerHeight,.08,2000), controls=new OrbitControls(camera,renderer.domElement);controls.enableDamping=true;controls.dampingFactor=.09;controls.maxPolarAngle=Math.PI*.49;controls.minDistance=.6;controls.zoomToCursor=false;controls.enablePan=false;
-// Fixed architectural face tones: no lights, shadows, textures or source materials.
+const camera=new THREE.PerspectiveCamera(48,innerWidth/innerHeight,.08,2000), controls=new OrbitControls(camera,renderer.domElement);controls.enableDamping=true;controls.dampingFactor=.09;controls.maxPolarAngle=Math.PI*.49;controls.minDistance=.6;controls.zoomToCursor=false;controls.enablePan=true;controls.screenSpacePanning=false;controls.touches.TWO=THREE.TOUCH.DOLLY_PAN;
+// Una sola proyección solar para toda la maqueta estática.
+const sun=new THREE.Vector3(-.46,1,.36).normalize();
+const solarMatrix=new THREE.Matrix4();
 const clayMaterial=new THREE.ShaderMaterial({
  side:THREE.DoubleSide,
- vertexShader:`varying vec3 vFaceNormal;
+ uniforms:{environmentTone:{value:1},buildingAlpha:{value:1},
+  cutHeight:{value:10000},paint:{value:0},sun:{value:sun},solarMatrix:{value:solarMatrix},shade:{value:null}},
+ vertexShader:`
+ varying vec3 face,world,shadowPos;
+ uniform mat4 solarMatrix;
  void main(){
-  vFaceNormal=normalize(normalMatrix*normal);
-  gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);
+  face=normalize(normalMatrix*normal);
+  world=(modelMatrix*vec4(position,1.)).xyz;
+  shadowPos=(solarMatrix*vec4(world,1.)).xyz*.5+.5;
+  gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
  }`,
- uniforms:{environmentTone:{value:1},floorTone:{value:1},buildingAlpha:{value:1}},
- fragmentShader:`varying vec3 vFaceNormal;
- uniform float environmentTone;
- uniform float floorTone;
- uniform float buildingAlpha;
+ fragmentShader:`
+ varying vec3 face,world,shadowPos;
+ uniform float paint,environmentTone,buildingAlpha;
+ uniform vec3 sun;
+ uniform sampler2D shade;
+ uniform float cutHeight;
  void main(){
-  // Luz fija en coordenadas de cámara, desde arriba y a la izquierda.
-  vec3 n=normalize(vFaceNormal)*(gl_FrontFacing?1.0:-1.0);
-  vec3 key=normalize(vec3(-0.55,0.78,0.65));
-  float cosine=dot(n,key);
-  float diffuse=max(cosine,0.0);
-  float ambient=0.54+0.10*cosine;
-  float albedo=1.0;
-  if(floorTone<1.0){
-   // La clasificación del piso sigue el eje vertical del modelo al orbitar.
-   vec3 upView=viewMatrix[1].xyz;
-   albedo=mix(1.0,floorTone/0.90,smoothstep(0.85,0.98,abs(dot(n,upView))));
+  float cutWidth=clamp(fwidth(world.y)*1.5,.025,.28);
+  if(world.y>cutHeight)discard;
+  vec3 v=normalize(face)*(gl_FrontFacing?1.:-1.);
+  vec3 n=normalize(v*mat3(viewMatrix));
+  float top=smoothstep(.65,.97,n.y);
+  float lit=max(dot(n,sun),0.);
+  float tone=.71+.18*lit+.075*top+.045*max(0.,dot(v,normalize(vec3(-.4,.7,.6))));
+  vec3 color=vec3(.933,.929,.89);
+  if(paint==1.) color=mix(vec3(.79,.81,.746),vec3(.91,.91,.85),top);
+  if(paint==2.) {
+   float h=smoothstep(1.7,12.,world.y);
+   color=mix(vec3(.18,.315,.11),vec3(.56,.685,.32),.28+.50*h+.22*n.y);
+   color=mix(vec3(.49,.406,.264),color,smoothstep(1.45,2.3,world.y));
+   tone=.60+.36*lit+.06*top;
   }
-  float tone=environmentTone*albedo*(ambient+0.36*diffuse);
-  gl_FragColor=vec4(vec3(tone*0.975,tone*0.987,tone),buildingAlpha);
+  if(paint==3.)color=vec3(.58,.635,.595);
+  if(paint==4.)color=vec3(.866,.85,.802);
+  if(paint==5.){
+   vec2 block=world.xz-vec2(1.,-8.);
+   float edge=max(abs(block.x)-21.,abs(block.y)-35.);
+   color=mix(vec3(.844,.836,.795),vec3(.715,.79,.574),smoothstep(-.15,.15,edge));
+  }
+  if(paint==6.)color=vec3(.86,.858,.82);
+  if(paint==7.)color=vec3(.61,.675,.596);
+  if(paint==1.||paint==2.)tone*=environmentTone;
+  vec2 uv=shadowPos.xy;
+  float border=1.-smoothstep(.44,.5,max(abs(uv.x-.5),abs(uv.y-.5)));
+  if(border>0.&&shadowPos.z<1.&&shadowPos.z>0.){
+   float occlusion=0.;
+   float depth=shadowPos.z-(.00038+.00056*(1.-lit));
+   for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++){
+    occlusion+=step(texture2D(shade,uv+vec2(float(i),float(j))*.00056).r,depth);
+   }
+   tone*=1.-.21*border*occlusion/9.;
+  }
+  gl_FragColor=vec4(color*tone,buildingAlpha);
+  if(cutHeight-world.y<cutWidth&&abs(n.y)<.98)
+   gl_FragColor.rgb=vec3(.87,.16,.025);
   #include <colorspace_fragment>
  }`
 });
+function painted(kind){
+ const mat=clayMaterial.clone();
+ mat.uniforms.paint.value=kind;
+ return mat;
+}
+const asphalt=painted(3),walk=painted(4),grass=painted(5),curb=painted(7);
+const solarTarget=new THREE.WebGLRenderTarget(mobile?1024:2048,mobile?1024:2048);
+solarTarget.depthTexture=new THREE.DepthTexture(solarTarget.width,solarTarget.height);
+function bakeSun(root,meshes){
+ const visible=root.visible;
+ root.visible=true;
+ const light=new THREE.OrthographicCamera(-110,110,110,-110,1,550);
+ const center=new THREE.Vector3(0,2,-10);
+ light.position.copy(center).addScaledVector(sun,250);
+ light.lookAt(center);light.updateMatrixWorld();
+ solarMatrix.multiplyMatrices(light.projectionMatrix,light.matrixWorldInverse);
+ const depth=new THREE.MeshBasicMaterial({side:THREE.DoubleSide,colorWrite:false});
+ const originals=meshes.map(o=>o.material);
+ const slicedDepth=depth.clone();
+ slicedDepth.clippingPlanes=[cutPlane];
+ meshes.forEach(o=>o.material=stationParts.has(o)?slicedDepth:depth);
+ renderer.setRenderTarget(solarTarget);
+ renderer.render(root,light);
+ renderer.setRenderTarget(null);
+ root.visible=visible;
+ depth.dispose();
+ slicedDepth.dispose();
+ meshes.forEach((o,i)=>{
+  o.material=originals[i];
+  if(!o.material.uniforms?.solarMatrix)return;
+  o.material.uniforms.solarMatrix.value=solarMatrix;
+  o.material.uniforms.shade.value=solarTarget.depthTexture;
+ });
+}
 // Losas y pavimentos de Axion. Line004 contiene varias mallas.
 const floorNames=new Set(['Line004','Object002','Shape001','Shape002','Box021','Line007']);
-const floorMaterial=clayMaterial.clone();
-floorMaterial.uniforms.floorTone.value=0.745;
-const environmentMaterial=clayMaterial.clone();
+const floorMaterial=painted(6);
+const environmentMaterial=painted(1),treeMaterial=painted(2);
+treeMaterial.uniforms.environmentTone=environmentMaterial.uniforms.environmentTone;
 const environmentKey='macro-environment-lightness-v1';
 const environmentPanel=document.createElement('section');
 environmentPanel.id='environmentEditor';
@@ -72,7 +139,7 @@ const environmentLight=$('environmentLight');
 function previewEnvironment(value){
  environmentLight.value=value;
  $('environmentValue').value=environmentLight.value+' %';
- environmentMaterial.uniforms.environmentTone.value=0.16+environmentLight.valueAsNumber*0.0084;
+ environmentMaterial.uniforms.environmentTone.value=0.54+environmentLight.valueAsNumber*0.008;
 }
 const savedLight=Number(sharedStorage.getItem(environmentKey)??60);
 previewEnvironment(Number.isFinite(savedLight)?savedLight:60);
@@ -87,14 +154,31 @@ function saveEnvironment(){
 environmentLight.oninput=()=>previewEnvironment(environmentLight.value);
 environmentLight.onchange=saveEnvironment;
 $('environmentReset').onclick=()=>{previewEnvironment(60);saveEnvironment();};
-const roofObjects=[];let roofHidden=false;
-$('roofToggle').onclick=()=>{
- roofHidden=!roofHidden;
- for(const roof of roofObjects)roof.visible=!roofHidden;
- $('roofToggle').textContent=roofHidden?'Mostrar techo':'Ocultar techo';
- $('roofToggle').setAttribute('aria-pressed',String(roofHidden));
- $('roofToggle').title=roofHidden?'Mostrar cubierta de chapa':'Ocultar cubierta de chapa';
-};
+
+const stationParts=new WeakSet();
+const cutPlane=new THREE.Plane(new THREE.Vector3(0,-1,0),10000);
+renderer.localClippingEnabled=true;
+const cutPanel=document.createElement('section');
+cutPanel.id='cutPanel';
+cutPanel.innerHTML=`<button id="cutToggle" aria-pressed="false" aria-controls="cutHeight">Altura de corte</button>
+ <div><label for="cutHeight">Nivel</label><output for="cutHeight" id="cutValue"></output></div>
+ <input id="cutHeight" type="range" min="0.25" max="10" step="0.05" value="5.10">
+ <small>Se oculta la parte de la estación por encima del corte.</small>`;
+$('editToggle').after(cutPanel);
+let bakeTimer;
+function setCut(on){
+ const height=$('cutHeight').valueAsNumber;
+ $('cutToggle').setAttribute('aria-pressed',String(on));
+ $('cutValue').textContent='+'+height.toFixed(2).replace('.',',')+' m';
+ $('cutHeight').setAttribute('aria-valuetext',$('cutValue').textContent);
+ cutPlane.constant=on?height:10000;
+ clayMaterial.uniforms.cutHeight.value=floorMaterial.uniforms.cutHeight.value=cutPlane.constant;
+ clearTimeout(bakeTimer);
+ if(model)bakeTimer=setTimeout(()=>bakeSun(model,architecture),140);
+}
+$('cutToggle').onclick=()=>setCut($('cutToggle').getAttribute('aria-pressed')!=='true');
+$('cutHeight').oninput=()=>setCut(true);
+
 // Nombres de las dos torres y sus piezas en la primera maqueta de Axion.
 const legacyBuildings={Box3036:'Edificio_02_-_Terrazas_y_torre',Box3037:'Edificio_unido'};
 const buildings=new Map(),targets=[];
@@ -126,7 +210,7 @@ function prepareVisibility(meshes){
    }
    const building=buildings.get(key);
    building.parts.push(mesh);
-   mesh.material=environmentMaterial;
+   mesh.material=tree?treeMaterial:environmentMaterial;
    building.bounds.expandByObject(mesh,true);
    continue;
   }
@@ -150,6 +234,9 @@ function applyFade(building){
  if(!building.fade&&!building.material)return;
  if(!building.material){
   building.material=buildingMaterial.clone();
+  building.material.uniforms.paint.value=building.tree?2:1;
+  building.material.uniforms.shade.value=solarTarget.depthTexture;
+  building.material.uniforms.solarMatrix.value=solarMatrix;
   building.material.uniforms.environmentTone=environmentMaterial.uniforms.environmentTone;
   building.depths=building.parts.map(mesh=>{
    const depth=new THREE.Mesh(mesh.geometry,buildingDepth);
@@ -161,7 +248,7 @@ function applyFade(building){
  if(building.fading!==fading){
   building.fading=fading;
   building.parts.forEach((mesh,i)=>{
-   mesh.material=fading?building.material:environmentMaterial;
+   mesh.material=fading?building.material:(building.tree?treeMaterial:environmentMaterial);
    mesh.renderOrder=fading?-1:0;
    if(fading)mesh.add(building.depths[i]);else mesh.remove(building.depths[i]);
   });
@@ -212,6 +299,7 @@ function updateVisibility(now){
 }
 const neonColor=0xff76ff;
 const neonMaterial=new THREE.MeshBasicMaterial({color:neonColor,side:THREE.DoubleSide});
+neonMaterial.clippingPlanes=[cutPlane];
 function illuminateSign(mesh){
  mesh.material=neonMaterial;
  // Ambos carteles tienen su frente en el plano local XZ.
@@ -245,30 +333,76 @@ function illuminateSign(mesh){
   new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(glow),color:neonColor,
    transparent:true,depthWrite:false,side:THREE.FrontSide}));
  halo.rotation.x=-Math.PI/2;
+ halo.material.clippingPlanes=[cutPlane];
  halo.position.set(box.min.x+(canvas.width/2-pad)/scale,box.max.y+.001,box.min.z+(canvas.height/2-pad)/scale);
  halo.raycast=()=>{};
  mesh.add(halo);
 }
+let architecture=[];
+function addStationEdges(root,meshes){
+ // Una tanda por cubierta y otra para las piezas fijas.
+ const batches=new Map(),matrix=new THREE.Matrix4(),a=new THREE.Vector3(),b=new THREE.Vector3();
+ const ink=new THREE.LineBasicMaterial({color:0x657568,transparent:true,opacity:.28,
+  depthWrite:false,clippingPlanes:[cutPlane]});
+ // Evita que la propia cara interrumpa el trazo al compartir profundidad.
+ ink.onBeforeCompile=shader=>{
+  shader.vertexShader=shader.vertexShader.replace('#include <project_vertex>',
+   '#include <project_vertex>\n gl_Position.z -= 0.000012;');
+ };
+ for(const mesh of meshes){
+  if(mesh.material!==clayMaterial&&mesh.material!==floorMaterial)continue;
+  let parent=mesh;
+  while(parent!==root&&parent.name.trim().toLowerCase()!=='techo')parent=parent.parent;
+  if(!batches.has(parent))batches.set(parent,[]);
+  const vertices=batches.get(parent);
+  matrix.copy(parent.matrixWorld).invert().multiply(mesh.matrixWorld);
+  const edges=new THREE.EdgesGeometry(mesh.geometry,38);
+  const positions=edges.attributes.position;
+  for(let i=0;i<positions.count;i+=2){
+   a.fromBufferAttribute(positions,i).applyMatrix4(mesh.matrixWorld);
+   b.fromBufferAttribute(positions,i+1).applyMatrix4(mesh.matrixWorld);
+   if(a.distanceToSquared(b)<.0256)continue;
+   a.fromBufferAttribute(positions,i).applyMatrix4(matrix);
+   b.fromBufferAttribute(positions,i+1).applyMatrix4(matrix);
+   vertices.push(a.x,a.y,a.z,b.x,b.y,b.z);
+  }
+  edges.dispose();
+ }
+ for(const [parent,vertices] of batches){
+  if(!vertices.length)continue;
+  const geometry=new THREE.BufferGeometry();
+  geometry.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
+  const lines=new THREE.LineSegments(geometry,ink);
+  lines.raycast=()=>{};
+  parent.add(lines);
+ }
+}
 function applyMaquetteStyle(root){
+ setCut(false);
  root.updateMatrixWorld(true);
  const meshes=[];root.traverse(o=>{if(o.isMesh)meshes.push(o);});
  for(const o of meshes){
   let part=o;
   while(part && !floorNames.has(part.name) && !/^piso(?:[_. ]?\d+)?$/i.test(part.name))part=part.parent;
-  o.material=part?floorMaterial:clayMaterial;o.castShadow=false;o.receiveShadow=false;
+  o.material=({Calzada:asphalt,Vereda:walk,'Cordón':curb,Suelo_de_manzanas:grass})[o.name]||(part?floorMaterial:clayMaterial);o.castShadow=false;o.receiveShadow=false;
   if(!o.geometry.attributes.normal)o.geometry.computeVertexNormals();
  }
  prepareVisibility(meshes);
+ for(const o of meshes)if(o.material===clayMaterial||o.material===floorMaterial)stationParts.add(o);
+ architecture=meshes;
+ bakeSun(root,meshes);
  if(mobile)root.traverse(o=>{if(o.matrixAutoUpdate){o.updateMatrix();o.matrixAutoUpdate=false;}});
  for(const mesh of meshes){
   if(mesh.name==='AleroGlow_core')mesh.material=neonMaterial;
   if(/^AleroGlow_(inner|outer)$/.test(mesh.name)){
    mesh.material=new THREE.MeshBasicMaterial({color:neonColor,transparent:true,
     opacity:mesh.name.endsWith('inner') ? 0.24 : 0.09,depthWrite:false});
+   mesh.material.clippingPlanes=[cutPlane];
    mesh.raycast=()=>{};
   }
  }
  for(const mesh of meshes)if(/^neon(?:[ _.\-]*\d+)?$/i.test(mesh.name))illuminateSign(mesh);
+ addStationEdges(root,meshes);
 }
 
 const spots=[];
@@ -287,6 +421,23 @@ let activeSpot=origin;const panoPos=activeSpot.pos.clone(),lookDir=new THREE.Vec
 let model,pano,mode='loading',transition=null,yaw=0,pitch=0,exitPull=0,lastExit=0,ready=false;
 const homeKey='macro-home-camera-v1';
 const autoPos=new THREE.Vector3(),autoTarget=new THREE.Vector3();
+// Limit ground translation so the station center stays inside the viewport.
+// In camera space, depth changes with the pan as well as with zoom.
+const mapOffset=new THREE.Vector3(),mapView=new THREE.Vector3(),inverseView=new THREE.Quaternion();
+function constrainMap(){
+ const distance=camera.position.distanceTo(controls.target);
+ mapOffset.subVectors(controls.target,autoTarget);
+ mapView.copy(mapOffset).applyQuaternion(inverseView.copy(camera.quaternion).invert());
+ const halfHeight=.78*Math.tan(THREE.MathUtils.degToRad(camera.fov/2));
+ const required=Math.max(Math.abs(mapView.x)/camera.aspect,Math.abs(mapView.y))/halfHeight-mapView.z;
+ const limit=Math.max(required,mapOffset.length()*1.2);
+ if(limit>distance){
+  mapOffset.multiplyScalar(distance/limit-1);
+  controls.target.add(mapOffset);
+  camera.position.add(mapOffset);
+  camera.updateMatrixWorld();
+ }
+}
 const homePanel=document.createElement('section');
 homePanel.id='homeEditor';
 homePanel.innerHTML=`<h3>Vista de inicio</h3>
@@ -299,7 +450,7 @@ const limitKey='macro-max-distance-v1';
 let automaticDistance;
 homePanel.insertAdjacentHTML('beforeend',`
  <h3>Alejamiento máximo</h3>
- <p>La cámara gira alrededor de la estación. Este límite controla cuánto podés alejarte.</p>
+ <p>Arrastrá con dos dedos o con el botón derecho para recorrer el mapa. Este límite controla cuánto podés alejarte.</p>
  <p id="zoomLimit"></p>
  <button type="button" id="setLimit">Usar distancia actual como límite</button>
  <button type="button" id="clearLimit">Restablecer límite automático</button>
@@ -310,7 +461,7 @@ function applyLimit(max){
  const custom=Number.isFinite(saved)&&saved>=controls.minDistance&&saved<=max;
  controls.maxDistance=custom?saved:max;
  controls.cursor.copy(homeTarget);
- controls.maxTargetRadius=0;
+
  $('zoomLimit').textContent=(custom?'Límite guardado':'Automático')+' · '+controls.maxDistance.toLocaleString('es-AR',{maximumFractionDigits:2})+' m';
  $('clearLimit').hidden=!custom;
 }
@@ -338,7 +489,7 @@ function loadHome(){
   if(!saved||![saved.position,saved.target].every(a=>Array.isArray(a)&&a.length===3&&a.every(Number.isFinite)))return;
   const pos=new THREE.Vector3().fromArray(saved.position),target=new THREE.Vector3().fromArray(saved.target);
   if(pos.distanceTo(target)<controls.minDistance)return;
-  homePos.copy(pos).sub(target).add(homeTarget);
+  homePos.copy(pos);homeTarget.copy(target);
  }catch{ $('homeStatus').textContent='Se usó el encuadre automático.'; }
 }
 async function saveHome(automatic){
@@ -346,7 +497,7 @@ async function saveHome(automatic){
   $('homeStatus').textContent='Esperá a que termine el movimiento de la cámara.';return;
  }
  const position=(automatic?autoPos:camera.position).clone();
- const target=autoTarget.clone();
+ const target=(automatic?autoTarget:controls.target).clone();
  $('saveHome').disabled=$('autoHome').disabled=true;
  $('homeStatus').textContent='Guardando…';
  try{
@@ -433,6 +584,7 @@ const ray=new THREE.Raycaster(),mouse=new THREE.Vector2();
 let panoramaGroups,decorativeTraffic;
 let editor;
 function ui(){
+ cutPanel.hidden=mode!=='model';
  if(mode==="pano"||mode==="model")releaseUnused();
  environmentPanel.hidden=mode!=='model';
  homePanel.hidden=mode!=='model';
@@ -577,7 +729,7 @@ async function loadStation(url,progress){
  document.querySelector('.panelNote').textContent='Plantilla vacía. Guardá tu maqueta como public/model.glb y recargá la página. Para agregar panoramas, abrí Ajustes y activá el modo edición.';
  return {scene:new THREE.Group().add(ground)};
 }
-Promise.all([loadStation(modelURL,p=>{$('loadText').textContent=p.total?`Cargando maqueta · ${Math.round(p.loaded/p.total*100)}%`:`Cargando maqueta · ${(p.loaded/1048576).toFixed(1)} MB`;if(p.loaded===p.total)$('loadText').textContent='Preparando geometría 3D…';}),Promise.all(spots.map(s=>new THREE.TextureLoader().loadAsync(s.url)))]).then(async([gltf,textures])=>{model=gltf.scene;scene.add(model);applyMaquetteStyle(model);model.traverse(o=>{if(o.name.trim().toLowerCase()==='techo')roofObjects.push(o);});$('roofToggle').disabled=roofObjects.length===0;const box=new THREE.Box3().setFromObject(model),size=box.getSize(new THREE.Vector3());const stationBox=targets.length?new THREE.Box3().setFromPoints(targets):box;stationBox.getCenter(homeTarget);origin.pos.set(homeTarget.x,box.min.y+1.65,homeTarget.z);const d=Math.max(size.x,size.z)*1.02;const framing=Math.max(1,stationBox.getSize(new THREE.Vector3()).length);homePos.copy(homeTarget).add(new THREE.Vector3(.6,.75,.9).multiplyScalar(framing));loadHome();camera.position.copy(homePos);controls.target.copy(homeTarget);applyLimit(d*4);camera.far=Math.max(1000,d*12);camera.updateProjectionMatrix();controls.update();textures.forEach((texture,i)=>{texture.colorSpace=THREE.SRGBColorSpace;spots[i].texture=texture;});const texture=textures[0];pano=new THREE.Mesh(new THREE.SphereGeometry(80,64,40),new THREE.MeshBasicMaterial({map:texture||null,side:THREE.BackSide,transparent:true}));pano.scale.x=-1;pano.position.copy(panoPos);pano.rotation.y=-Math.PI/2;pano.visible=false;scene.add(pano);await panoramaLibrary.restore();ready=true;$('editToggle').disabled=false;mode='model';ui();minimumLogoTime.then(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>{const cover=$('loader');if(!cover.classList.contains('failed')){cover.classList.add('finished');setTimeout(preloadNext,1800);setTimeout(()=>cover.hidden=true,350);}})));const params=new URLSearchParams(location.search);if(params.has('edit')||params.get('editor')==='denied'){history.replaceState(null,'',location.pathname);$('editToggle').click();}}).catch(err=>{$('loader').classList.add('failed');$('loadText').textContent='No se pudo cargar el recorrido';$('loader').querySelector('p').textContent='Recargá la página para volver a intentarlo.';console.error(err);});
+Promise.all([loadStation(modelURL,p=>{$('loadText').textContent=p.total?`Cargando maqueta · ${Math.round(p.loaded/p.total*100)}%`:`Cargando maqueta · ${(p.loaded/1048576).toFixed(1)} MB`;if(p.loaded===p.total)$('loadText').textContent='Preparando geometría 3D…';}),Promise.all(spots.map(s=>new THREE.TextureLoader().loadAsync(s.url)))]).then(async([gltf,textures])=>{model=gltf.scene;scene.add(model);applyMaquetteStyle(model);const box=new THREE.Box3().setFromObject(model),size=box.getSize(new THREE.Vector3());const stationBox=targets.length?new THREE.Box3().setFromPoints(targets):box;stationBox.getCenter(homeTarget);origin.pos.set(homeTarget.x,box.min.y+1.65,homeTarget.z);const d=Math.max(size.x,size.z)*1.02;const framing=Math.max(1,stationBox.getSize(new THREE.Vector3()).length);homePos.copy(homeTarget).add(new THREE.Vector3(.6,.75,.9).multiplyScalar(framing));loadHome();camera.position.copy(homePos);controls.target.copy(homeTarget);applyLimit(d*4);camera.far=Math.max(1000,d*12);camera.updateProjectionMatrix();controls.update();textures.forEach((texture,i)=>{texture.colorSpace=THREE.SRGBColorSpace;spots[i].texture=texture;});const texture=textures[0];pano=new THREE.Mesh(new THREE.SphereGeometry(80,64,40),new THREE.MeshBasicMaterial({map:texture||null,side:THREE.BackSide,transparent:true}));pano.scale.x=-1;pano.position.copy(panoPos);pano.rotation.y=-Math.PI/2;pano.visible=false;scene.add(pano);await panoramaLibrary.restore();ready=true;$('editToggle').disabled=false;mode='model';ui();minimumLogoTime.then(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>{const cover=$('loader');if(!cover.classList.contains('failed')){cover.classList.add('finished');setTimeout(preloadNext,1800);setTimeout(()=>cover.hidden=true,350);}})));const params=new URLSearchParams(location.search);if(params.has('edit')||params.get('editor')==='denied'){history.replaceState(null,'',location.pathname);$('editToggle').click();}}).catch(err=>{$('loader').classList.add('failed');$('loadText').textContent='No se pudo cargar el recorrido';$('loader').querySelector('p').textContent='Recargá la página para volver a intentarlo.';console.error(err);});
 let lastFrame=0,lastDraw=0,movingUntil=0;
 const lastCamera=new THREE.Matrix4();
 function drawMobile(now){
@@ -600,7 +752,7 @@ lastFrame=now;if(transition?.fadeTarget){const t=Math.min((now-transition.start)
   model.visible=false;pano.visible=true;pano.material.opacity=1;
   camera.position.copy(panoPos);restoreView(activeSpot);
  }
-}if(t===1){const cb=transition.done;transition=null;if(pano)pano.material.opacity=1;cb();}}else if(mode==='pano'){camera.rotation.set(pitch,yaw,0,'YXZ');}else if(mode==='model'){controls.update();if(spots.length&&!loadingSpot&&!editing&&now-lastExit>2000&&camera.position.distanceToSquared(limitedHome())>0.0001){const nearest=spots.reduce((a,b)=>camera.position.distanceTo(a.pos)<camera.position.distanceTo(b.pos)?a:b);if(camera.position.distanceTo(nearest.pos)<4)enter(nearest.id);}}if(!drawMobile(now))return;for(const spot of spots)spot.ring.scale.setScalar(1+Math.sin(now*.002)*.06);decorativeTraffic?.update(now,mode==='model'&&!editing);updateVisibility(now);renderer.render(scene,camera);infoPoints.update();panoramaLinks.update();});
+}if(t===1){const cb=transition.done;transition=null;if(pano)pano.material.opacity=1;cb();}}else if(mode==='pano'){camera.rotation.set(pitch,yaw,0,'YXZ');}else if(mode==='model'){controls.update();constrainMap();if(spots.length&&!loadingSpot&&!editing&&now-lastExit>2000&&camera.position.distanceToSquared(limitedHome())>0.0001){const nearest=spots.reduce((a,b)=>camera.position.distanceTo(a.pos)<camera.position.distanceTo(b.pos)?a:b);if(camera.position.distanceTo(nearest.pos)<4)enter(nearest.id);}}if(!drawMobile(now))return;for(const spot of spots)spot.ring.scale.setScalar(1+Math.sin(now*.002)*.06);decorativeTraffic?.update(now,mode==='model'&&!editing);updateVisibility(now);renderer.render(scene,camera);infoPoints.update();panoramaLinks.update();});
 
 
 
@@ -652,3 +804,75 @@ function replay(from,to){
 }
 undoBtn.onclick=()=>replay(undo,redo);
 redoBtn.onclick=()=>replay(redo,undo);
+
+function setupPromotions(){
+ const dialog=$('promoViewer'),stage=$('promoStage'),count=$('promoCount');
+ let items=[],index=0,timer,request,swipe;
+ function clear(){
+  const video=stage.querySelector('video');
+  if(video){video.pause();video.removeAttribute('src');video.load();}
+  stage.replaceChildren();
+ }
+ function show(redraw=true){
+  $('promoPrev').disabled=$('promoNext').disabled=items.length<2;
+  count.textContent=items.length?(index+1)+' de '+items.length:'';
+  if(!redraw)return;
+  clear();
+  if(!items.length){stage.textContent='No hay promociones vigentes.';return;}
+  const item=items[index],media=document.createElement(item.video?'video':'img');
+  if(item.video){
+   media.controls=true;media.playsInline=true;media.muted=true;media.autoplay=true;
+  }else{media.alt='Promoción '+(index+1);media.draggable=false;}
+  media.onerror=()=>{
+   if(stage.contains(media))stage.textContent='No se pudo reproducir esta promoción.';
+  };
+  media.src=item.url;
+  stage.append(media);
+ }
+ async function refresh(){
+  if(request)return;
+  const current=request=new AbortController();
+  try{
+   const response=await fetch('./promociones.json',{cache:'no-store',signal:current.signal});
+   if(!response.ok)throw Error();
+   const list=await response.json();
+   if(!dialog.open||request!==current)return;
+   const same=list.findIndex(item=>item.url===items[index]?.url);
+   items=list;
+   index=same<0?Math.max(0,Math.min(index,list.length-1)):same;
+   show(same<0);
+  }catch(e){
+   if(!current.signal.aborted&&!items.length)stage.textContent='No se pudieron cargar las promociones.';
+  }finally{if(request===current)request=null;}
+ }
+ function move(step){
+  if(items.length<2)return;
+  index=(index+step+items.length)%items.length;
+  show();
+ }
+ $('promotions').onclick=()=>{
+  dialog.showModal();stage.textContent='Cargando promociones…';
+  refresh();timer=setInterval(refresh,5000);
+ };
+ $('promoClose').onclick=()=>dialog.close();
+ dialog.onclose=()=>{
+  clearInterval(timer);request?.abort();request=null;clear();items=[];index=0;swipe=null;count.textContent='';
+ };
+ $('promoPrev').onclick=()=>move(-1);
+ $('promoNext').onclick=()=>move(1);
+ dialog.addEventListener('keydown',e=>{
+  if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();move(e.key==='ArrowRight'?1:-1);}
+ });
+ stage.addEventListener('touchstart',e=>{
+  const t=e.touches[0];
+  swipe=e.touches.length===1&&!(e.target.tagName==='VIDEO'&&t.clientY>e.target.getBoundingClientRect().bottom-60)?t:null;
+ },{passive:true});
+ stage.addEventListener('touchcancel',()=>swipe=null);
+ stage.addEventListener('touchend',e=>{
+  if(!swipe)return;
+  const t=e.changedTouches[0],dx=t.clientX-swipe.clientX,dy=t.clientY-swipe.clientY;
+  swipe=null;
+  if(Math.abs(dx)>Math.max(40,Math.abs(dy)*1.4))move(dx<0?1:-1);
+ });
+}
+setupPromotions();
