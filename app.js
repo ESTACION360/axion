@@ -167,9 +167,8 @@ renderer.localClippingEnabled=true;
 const cutPanel=document.createElement('section');
 cutPanel.id='cutPanel';
 cutPanel.innerHTML=`<button id="cutToggle" aria-pressed="false" aria-controls="cutHeight">Altura de corte</button>
- <div><label for="cutHeight">Nivel</label><output for="cutHeight" id="cutValue"></output></div>
- <input id="cutHeight" type="range" min="0.25" max="10" step="0.05" value="5.95">
- <small>Se oculta la parte de la estación por encima del corte.</small>`;
+ <div><output for="cutHeight" id="cutValue"></output></div>
+ <input id="cutHeight" aria-label="Altura de corte en metros" type="range" min="0.25" max="10" step="0.05" value="5.95">`;
 $('editToggle').after(cutPanel);
 const layerPanel=document.createElement('fieldset');
 layerPanel.id='modelLayers';
@@ -181,7 +180,7 @@ const modelLayers=[
  ['Ventilación',/^(Ductos|Ventilaci[oó]n)/i]
 ].map(([name,pattern])=>{
  const label=document.createElement('label'),input=document.createElement('input');
- input.type='checkbox';input.checked=true;
+ input.type='checkbox';input.setAttribute('role','switch');input.checked=true;
  label.append(input,name);layerPanel.append(label);
  const group=new THREE.Group();
  group.name=name;

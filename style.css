@@ -50,8 +50,8 @@
 #settingsToggle[aria-expanded="true"]{background:#292f35;color:white}
 #toolbarActions{position:absolute;bottom:calc(100% + 14px);left:0;display:flex;flex-direction:column;align-items:stretch;gap:6px;width:210px;padding:10px;border:1px solid #e2e6e9;border-radius:12px;background:white;box-shadow:0 8px 30px #0002}
 .bottom #toolbarActions #editToggle{width:100%;max-width:none;text-align:left;padding:10px 12px;display:flex;align-items:center;justify-content:space-between;gap:12px}
-#toolbarActions button::after{content:'';width:28px;height:16px;flex:0 0 28px;border-radius:12px;background:radial-gradient(circle at 8px 8px,white 5px,transparent 6px),#9ba4ae}
-#toolbarActions button[aria-pressed="true"]::after{background:radial-gradient(circle at 20px 8px,white 5px,transparent 6px),#ef493f}
+#modelLayers input,#toolbarActions button::after{content:'';width:28px;height:16px;flex:0 0 28px;border-radius:12px;background:radial-gradient(circle at 8px 8px,white 5px,transparent 6px),#9ba4ae}
+#modelLayers input:checked,#toolbarActions button[aria-pressed="true"]::after{background:radial-gradient(circle at 20px 8px,white 5px,transparent 6px),#ef493f}
 @media(max-width:650px){#settingsToggle{width:32px}#toolbarActions{left:50%;transform:translateX(-50%);width:210px}}
 #panoramaLibrary{border-bottom:1px solid #e2e6e9;padding-bottom:12px}#showAddPanorama,#saveNewPanorama{background:#ef493f;color:white}#newPanoramaFile{font-size:12px!important}#customPanoramaSection .panoCard{margin-bottom:8px}
 #pointEditor .panoramaVisibilityRow{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid #eceff1}#pointEditor .panoramaVisibilityRow input{width:18px;height:18px;flex:0 0 18px;margin:0;accent-color:#ef493f}
@@ -104,16 +104,17 @@ body.editing .infoHotspot{cursor:grab;touch-action:none;user-select:none}body.ed
 
 
 .bottom #toolbarActions{width:min(284px,92vw);max-height:calc(100dvh - 100px);overflow:auto}
-#cutPanel{border-top:1px solid #e2e6e9;padding:6px 10px 8px;text-align:left}
-#modelLayers{border:0;border-top:1px solid #e2e6e9;margin:0;padding:10px 10px 0;text-align:left}
-#modelLayers legend{float:left;width:100%;font-weight:600;font-size:14px;margin-bottom:5px}
-#modelLayers label{clear:both;display:flex;align-items:center;gap:10px;min-height:40px;cursor:pointer;font-size:14px}
-#modelLayers input{accent-color:#c60072;width:18px;height:18px;margin:0}
+#cutPanel{border-top:1px solid #e2e6e9;padding:6px 12px 8px;text-align:left}
+#modelLayers{border:0;border-top:1px solid #e2e6e9;margin:0;padding:10px 12px 0;text-align:left}
+#modelLayers legend{padding:0;float:left;width:100%;font-weight:600;font-size:14px;margin-bottom:5px}
+#modelLayers label{justify-content:space-between;clear:both;display:flex;align-items:center;gap:10px;min-height:40px;cursor:pointer;font-size:14px}
+#modelLayers input{appearance:none;-webkit-appearance:none;order:1;cursor:pointer;margin:0;border:0;padding:0}
+#modelLayers input:focus-visible{outline:2px solid #c60072;outline-offset:3px}
 #toolbarActions #cutToggle{display:flex;justify-content:space-between;align-items:center;width:100%;height:36px;font-size:14px;background:white;color:#242a30;padding:0}
-#cutPanel div{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:#626b75}
+#cutPanel div{display:flex;justify-content:flex-end;align-items:center;font-size:12px;color:#626b75}
 #cutValue{font:600 13px monospace;color:#b00063}
 #cutHeight{display:block;width:100%;height:34px;accent-color:#b00063;touch-action:none;margin:2px 0}
-#cutPanel small{display:block;color:#626b75;font-size:12px;line-height:1.4}
+
 @media(max-width:650px){.bottom #toolbarActions{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(80px + env(safe-area-inset-bottom))}}
 
 

@@ -26,7 +26,7 @@ export function installRoutes(root,panel,cutPlane){
  const drivers=plan.routes.map(route=>carRoute(group,route,plan,cutPlane));
  root.add(group);
  const label=document.createElement('label'),input=document.createElement('input');
- input.type='checkbox';input.checked=true;
+ input.type='checkbox';input.setAttribute('role','switch');input.checked=true;
  label.append(input,'Circulación');panel.append(label);
  let start=null;
  input.onchange=()=>{group.visible=input.checked;start=null;};
