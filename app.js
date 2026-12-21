@@ -163,7 +163,7 @@ const cutPanel=document.createElement('section');
 cutPanel.id='cutPanel';
 cutPanel.innerHTML=`<button id="cutToggle" aria-pressed="false" aria-controls="cutHeight">Altura de corte</button>
  <div><label for="cutHeight">Nivel</label><output for="cutHeight" id="cutValue"></output></div>
- <input id="cutHeight" type="range" min="0.25" max="10" step="0.05" value="5.10">
+ <input id="cutHeight" type="range" min="0.25" max="10" step="0.05" value="5.95">
  <small>Se oculta la parte de la estación por encima del corte.</small>`;
 $('editToggle').after(cutPanel);
 const layerPanel=document.createElement('fieldset');
