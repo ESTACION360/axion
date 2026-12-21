@@ -1,3 +1,5 @@
+import {installRoutes} from './circulation.js';
+let circulation;
 import {createSection} from './section.js';
 import {mobileVersion} from './mobile-version.js';
 import {createEditor} from './editor.js';
@@ -437,6 +439,7 @@ function applyMaquetteStyle(root){
  }
  for(const mesh of meshes)if(/^neon(?:[ _.\-]*\d+)?$/i.test(mesh.name))illuminateSign(mesh);
  addStationEdges(root,meshes);
+ circulation=installRoutes(root,layerPanel,cutPlane);
  fillSection=createSection(root,meshes.filter(o=>stationParts.has(o)&&
   (o.material===clayMaterial||o.material===floorMaterial)&&!['Box010','Box3038'].includes(o.name)));
  // El frente es una lámina y la ventana lateral tiene dos caras separadas.
@@ -787,7 +790,7 @@ function drawMobile(now){
   lastCamera.copy(camera.matrixWorld);
   movingUntil=now+1150;
  }
- if(!transition&&!editing&&now>movingUntil&&now-lastDraw<150)return false;
+ if(!transition&&!editing&&now>movingUntil&&now-lastDraw<(mode==='model'&&circulation?.moving?33:150))return false;
  lastDraw=now;
  return true;
 }
@@ -800,7 +803,7 @@ lastFrame=now;if(transition?.fadeTarget){const t=Math.min((now-transition.start)
   model.visible=false;pano.visible=true;pano.material.opacity=1;
   camera.position.copy(panoPos);restoreView(activeSpot);
  }
-}if(t===1){const cb=transition.done;transition=null;if(pano)pano.material.opacity=1;cb();}}else if(mode==='pano'){camera.rotation.set(pitch,yaw,0,'YXZ');}else if(mode==='model'){controls.update();constrainMap();if(!document.body.classList.contains("guiding")&&spots.length&&!loadingSpot&&!editing&&now-lastExit>2000&&camera.position.distanceToSquared(limitedHome())>0.0001){const nearest=spots.reduce((a,b)=>camera.position.distanceTo(a.pos)<camera.position.distanceTo(b.pos)?a:b);if(camera.position.distanceTo(nearest.pos)<4)enter(nearest.id);}}if(!drawMobile(now))return;for(const spot of spots)spot.ring.scale.setScalar(1+Math.sin(now*.002)*.06);decorativeTraffic?.update(now,mode==='model'&&!editing);updateVisibility(now);renderer.render(scene,camera);infoPoints.update();panoramaLinks.update();});
+}if(t===1){const cb=transition.done;transition=null;if(pano)pano.material.opacity=1;cb();}}else if(mode==='pano'){camera.rotation.set(pitch,yaw,0,'YXZ');}else if(mode==='model'){controls.update();constrainMap();if(!document.body.classList.contains("guiding")&&spots.length&&!loadingSpot&&!editing&&now-lastExit>2000&&camera.position.distanceToSquared(limitedHome())>0.0001){const nearest=spots.reduce((a,b)=>camera.position.distanceTo(a.pos)<camera.position.distanceTo(b.pos)?a:b);if(camera.position.distanceTo(nearest.pos)<4)enter(nearest.id);}}if(!drawMobile(now))return;for(const spot of spots)spot.ring.scale.setScalar(1+Math.sin(now*.002)*.06);decorativeTraffic?.update(now,mode==='model'&&!editing);updateVisibility(now);circulation?.update(now);renderer.render(scene,camera);infoPoints.update();panoramaLinks.update();});
 
 
 
