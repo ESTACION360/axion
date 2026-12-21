@@ -758,7 +758,7 @@ async function cachedModel(url){
 async function loadStation(url,progress){
  if(mobile&&url==='./model.glb?v='+mobileVersion){
   try{
-   const path='./mobile.glb?v='+mobileVersion;
+   const path='./mobile.glb?v='+mobileVersion+'-ductos2';
    const bytes=await cachedModel(path).catch(async()=>{const res=await fetch(path);if(!res.ok)throw Error();return res.arrayBuffer()});
    return await new GLTFLoader().parseAsync(bytes,'./');
   }catch{/* Volver al modelo completo si la variante móvil no está disponible. */}
