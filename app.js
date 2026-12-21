@@ -677,7 +677,7 @@ function hitsMarker(e){
  }return closest;
 }
 renderer.domElement.addEventListener('pointerdown',e=>{pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});down={x:e.clientX,y:e.clientY,time:performance.now(),moved:false};renderer.domElement.setPointerCapture(e.pointerId);if(pointers.size===2){down=null;lastMarkerTap=null;const a=[...pointers.values()];pinch=Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y);}});
-renderer.domElement.addEventListener('pointermove',e=>{const old=pointers.get(e.pointerId);if(!old)return;if(down&&Math.hypot(e.clientX-down.x,e.clientY-down.y)>10)down.moved=true;pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});if(mode!=='pano')return;if(pointers.size===1){yaw-=(e.clientX-old.x)*.004;pitch=THREE.MathUtils.clamp(pitch-(e.clientY-old.y)*.004,-1.4,1.4);}else{const a=[...pointers.values()],d=Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y);if(Math.abs(d-pinch)>7){zoom(d<pinch?1:-1);pinch=d;}}});
+renderer.domElement.addEventListener('pointermove',e=>{const old=pointers.get(e.pointerId);if(!old)return;if(down&&Math.hypot(e.clientX-down.x,e.clientY-down.y)>10)down.moved=true;pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});if(mode!=='pano')return;if(pointers.size===1){yaw+=(e.clientX-old.x)*.004;pitch=THREE.MathUtils.clamp(pitch+(e.clientY-old.y)*.004,-1.4,1.4);}else{const a=[...pointers.values()],d=Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y);if(Math.abs(d-pinch)>7){zoom(d<pinch?1:-1);pinch=d;}}});
 function release(e){
  pointers.delete(e.pointerId);
  const now=performance.now(),hit=hitsMarker(e);
@@ -755,7 +755,7 @@ lastFrame=now;if(transition?.fadeTarget){const t=Math.min((now-transition.start)
   model.visible=false;pano.visible=true;pano.material.opacity=1;
   camera.position.copy(panoPos);restoreView(activeSpot);
  }
-}if(t===1){const cb=transition.done;transition=null;if(pano)pano.material.opacity=1;cb();}}else if(mode==='pano'){camera.rotation.set(pitch,yaw,0,'YXZ');}else if(mode==='model'){controls.update();constrainMap();if(spots.length&&!loadingSpot&&!editing&&now-lastExit>2000&&camera.position.distanceToSquared(limitedHome())>0.0001){const nearest=spots.reduce((a,b)=>camera.position.distanceTo(a.pos)<camera.position.distanceTo(b.pos)?a:b);if(camera.position.distanceTo(nearest.pos)<4)enter(nearest.id);}}if(!drawMobile(now))return;for(const spot of spots)spot.ring.scale.setScalar(1+Math.sin(now*.002)*.06);decorativeTraffic?.update(now,mode==='model'&&!editing);updateVisibility(now);renderer.render(scene,camera);infoPoints.update();panoramaLinks.update();});
+}if(t===1){const cb=transition.done;transition=null;if(pano)pano.material.opacity=1;cb();}}else if(mode==='pano'){camera.rotation.set(pitch,yaw,0,'YXZ');}else if(mode==='model'){controls.update();constrainMap();if(!document.body.classList.contains("guiding")&&spots.length&&!loadingSpot&&!editing&&now-lastExit>2000&&camera.position.distanceToSquared(limitedHome())>0.0001){const nearest=spots.reduce((a,b)=>camera.position.distanceTo(a.pos)<camera.position.distanceTo(b.pos)?a:b);if(camera.position.distanceTo(nearest.pos)<4)enter(nearest.id);}}if(!drawMobile(now))return;for(const spot of spots)spot.ring.scale.setScalar(1+Math.sin(now*.002)*.06);decorativeTraffic?.update(now,mode==='model'&&!editing);updateVisibility(now);renderer.render(scene,camera);infoPoints.update();panoramaLinks.update();});
 
 
 
@@ -763,7 +763,7 @@ lastFrame=now;if(transition?.fadeTarget){const t=Math.min((now-transition.start)
 const settingsToggle=$('settingsToggle'),settingsPanel=$('toolbarActions');
 function closeSettings(){settingsPanel.hidden=true;settingsToggle.setAttribute('aria-expanded','false');}
 settingsToggle.onclick=()=>{settingsPanel.hidden=!settingsPanel.hidden;settingsToggle.setAttribute('aria-expanded',String(!settingsPanel.hidden));};
-document.addEventListener('pointerdown',event=>{if(!event.target.closest('#settingsControl'))closeSettings();});
+document.addEventListener('pointerdown',event=>{if(!event.target.closest('#settingsControl,#guideLayer'))closeSettings();});
 document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!settingsPanel.hidden){closeSettings();settingsToggle.focus();}});
 $('editToggle').addEventListener('click',closeSettings);
 
@@ -879,3 +879,154 @@ function setupPromotions(){
  });
 }
 setupPromotions();
+
+function installGuide(){
+ const help=document.createElement('button');
+ help.id='guideHelp';help.title='Guía automática';help.setAttribute('aria-label','Iniciar guía automática');
+ help.innerHTML='<span>?</span><i></i>';
+ $('fullscreen').after(help);
+ try{help.classList.toggle('seen',!!localStorage.getItem('axion-guide-seen'));}catch{}
+ const layer=document.createElement('div');
+ layer.id='guideLayer';
+ layer.innerHTML='<div id="guideRing"></div><section id="guideCard" aria-label="Guía automática"><div><strong id="guideTitle"></strong><button id="guidePause">Pausar</button><button id="guideExit">Salir</button></div><p id="guideText" aria-live="polite"></p><div id="guideProgress"></div></section>';
+ let active=false,paused=false,target=null,frame;
+ const el=id=>layer.querySelector('#'+id);
+ function paint(){
+  const rect=target?.getBoundingClientRect(),ring=el('guideRing');
+  ring.hidden=!rect?.width;
+  if(rect?.width)Object.assign(ring.style,{left:rect.left-4+'px',top:rect.top-4+'px',width:rect.width+8+'px',height:rect.height+8+'px'});
+  el('guideCard').classList.toggle('low',!!rect&&rect.top<innerHeight*.45);
+  frame=requestAnimationFrame(paint);
+ }
+ function mount(){
+  const parent=document.querySelector('dialog[open]')||document.body;
+  if(layer.parentNode!==parent){parent.append(layer);el('guidePause').focus({preventScroll:true});}
+ }
+ function pause(){
+  paused=!paused;
+  el('guidePause').textContent=paused?'Seguir':'Pausar';
+  const video=$('promoStage').querySelector('video');
+  if(video)paused?video.pause():video.play().catch(()=>{});
+ }
+ function exit(){active=false;}
+ function keys(e){
+  if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();exit();}
+  if(e.key==='Tab'){e.preventDefault();(document.activeElement===el('guidePause')?el('guideExit'):el('guidePause')).focus();}
+ }
+ el('guideExit').onclick=exit;el('guidePause').onclick=pause;
+ const stop=Symbol();
+ async function wait(ms,until,draw){
+  let elapsed=0,previous=performance.now();
+  while(true){
+   await new Promise(r=>setTimeout(r,40));
+   if(!active)throw stop;
+   const now=performance.now(),delta=now-previous;previous=now;
+   if(paused||document.hidden)continue;
+   elapsed+=delta;
+   draw?.(Math.min(1,elapsed/ms));
+   if(until?.())return true;
+   if(elapsed>=ms)return !until;
+  }
+ }
+ async function explain(title,text,button,ms=2600){
+  mount();target=typeof button==='string'?$(button):button;
+  if(target?.closest('#panel'))target.scrollIntoView({block:'nearest'});
+  el('guideTitle').textContent=title;el('guideText').textContent=text;
+  // Lectura a 150 palabras por minuto y dos segundos para ubicar el control.
+  const words=(title+' '+text).trim().split(/\s+/).length;
+  const duration=Math.max(ms+2000,2000+words*400);
+  el('guideProgress').style.transform='scaleX(0)';
+  await wait(duration,null,t=>el('guideProgress').style.transform='scaleX('+t+')');
+ }
+ const settled=()=>!transition&&!loadingSpot;
+ help.onclick=async()=>{
+  if(active||!ready||editing||!settled())return;
+  active=true;paused=false;target=null;
+  el('guidePause').textContent='Pausar';
+  const panelOpen=!$('panel').hidden,height=$('cutHeight').value,cut=$('cutToggle').getAttribute('aria-pressed')==='true';
+  document.body.classList.add('guiding');
+  document.addEventListener('keydown',keys,true);
+  mount();paint();closeSettings();$('closeMenu').click();
+  try{
+   if(mode==='pano')reset();
+   await explain('Guía automática','Mirá cómo recorrer AXION. Podés pausar o salir en cualquier momento.',help,3100);
+   await wait(3000,settled);
+   await explain('Recorrido','Abrí el menú para elegir entre la maqueta y los panoramas.','openMenu');
+   $('openMenu').click();
+   await explain('Maqueta','Volvé a la vista general desde acá.','overview',1900);
+   $('overview').click();$('closeMenu').click();target=null;await wait(3000,settled);
+   await explain('Mover la cámara','Arrastrá con un dedo para girar. Con dos dedos desplazá el mapa sin perder de vista la estación.',null,3400);
+   const offset=camera.position.clone().sub(controls.target);
+   await wait(1700,null,t=>camera.position.copy(offset).applyAxisAngle(camera.up,.38*Math.sin(Math.PI*t)).add(controls.target));
+   await explain('Acercar','Tocá + o separá dos dedos para acercarte.','plus',1800);$('plus').click();
+   await explain('Alejar','Tocá − o juntá dos dedos para alejarte.','minus',1900);$('minus').click();
+   await explain('Corte de la estación','Abrí las opciones para ver el interior de la estación.','settingsToggle');
+   settingsToggle.click();
+   await explain('Altura de corte','Activá el corte y deslizá el nivel para ocultar la parte superior.','cutToggle');
+   setCut(true);target=$('cutHeight');
+   await wait(1700,null,t=>{$('cutHeight').value=8-4.8*t;setCut(true);});
+   await wait(1800);setCut(false);closeSettings();
+   await explain('Pantalla completa','Tocá este botón para ampliar el visor o volver al tamaño anterior.','fullscreen');
+   const spot=spots.find(s=>infoPoints.guidePoint(s.id)?.model)||spots.find(s=>infoPoints.guidePoint(s.id))||spots[0];
+   if(spot){
+    $('openMenu').click();
+    await explain('Panoramas 360°','Elegí una vista del menú. También podés tocar los círculos rojos de la maqueta.',spot.button,3100);
+    $(spot.button).click();$('closeMenu').click();target=null;
+    if(await wait(15000,settled)&&mode==='pano'){
+     await explain('Mirar alrededor','Arrastrá para mirar en cualquier dirección. Pellizcá para ajustar el zoom.',null);
+     const point=infoPoints.guidePoint(activeSpot.id),start=yaw,base=pitch;
+     const [x,y,z]=point?.direction||[0,0,-1],angle=Math.atan2(-x,-z)-start;
+     await wait(1700,null,t=>{
+      const k=t*t*(3-2*t);
+      yaw=start+(point?Math.atan2(Math.sin(angle),Math.cos(angle))*k:.65*Math.sin(t*Math.PI));
+      if(point)pitch=base+(Math.atan2(y,Math.hypot(x,z))-base)*k;
+     });
+     await wait(350);
+     if(point?.button&&!point.button.hidden){
+      await explain('Información','Tocá la i para abrir la ficha del producto.',point.button);
+      point.button.click();mount();
+      if($('imageDialog').open){
+       await explain('Ficha del producto','En Proveedores podés consultar si hay proveedores cargados para este producto.','suppliers');
+       if(!$('viewProduct').hidden){
+        await explain('Modelo 3D','Cuando la ficha incluye un modelo, podés abrirlo acá.','viewProduct');
+        $('viewProduct').click();target=null;
+        await wait(9000,()=>$('productStage').querySelector('canvas'));
+        if($('productStage').querySelector('canvas'))await explain('Explorá el producto','Arrastrá para girarlo y usá dos dedos para acercarlo.',null,3200);
+       }
+       await explain('Cerrar ficha','Cerrá la ficha para seguir explorando.','closeImage',1700);
+       $('closeImage').click();mount();
+      }
+     }
+     const link=document.querySelector('.panoramaLink:not([hidden])');
+     if(link){await explain('Cambiar de vista','La flecha te lleva directamente a otro panorama.',link);link.click();await wait(10000,settled);}
+    }
+   }
+   await explain('Inicio','La casita te devuelve a la vista inicial de la maqueta.','home');
+   $('home').click();await wait(4000,settled);
+   $('openMenu').click();
+   await explain('Promociones vigentes','Tocá este botón para ver las ofertas vigentes.','promotions');
+   $('promotions').click();mount();target=null;
+   await wait(5000,()=>$('promoStage').querySelector('img,video')||$('promoStage').textContent!=='Cargando promociones…');
+   if($('promoStage').querySelector('img,video')){
+    await explain('Promociones vigentes','Deslizá hacia los lados o usá las flechas para pasar de una promoción a otra.','promoNext',4200);
+    if(!$('promoNext').disabled){$('promoNext').click();await wait(2000);}
+   }
+   await explain('Volver','Cerrá con la cruz para volver al recorrido.','promoClose',1800);
+   $('promoClose').click();mount();
+   $('closeMenu').click();
+   await explain('¡Listo!','Ya podés explorar por tu cuenta. Tocá el signo de pregunta para repetir la guía.',help,2800);
+   help.classList.add('seen');
+   try{localStorage.setItem('axion-guide-seen','1');}catch{}
+  }catch(error){if(error!==stop)console.error(error);}
+  finally{
+   active=false;cancelAnimationFrame(frame);layer.remove();
+   document.removeEventListener('keydown',keys,true);
+   for(const d of [$('imageDialog'),$('promoViewer')])if(d.open)d.close();
+   closeSettings();$('cutHeight').value=height;setCut(cut);
+   if(loadingSpot){loadingSpot=null;notice.hidden=true;}
+   document.body.classList.remove('guiding');
+   $(panelOpen?'openMenu':'closeMenu').click();help.focus({preventScroll:true});
+  }
+ };
+}
+installGuide();

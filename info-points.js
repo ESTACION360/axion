@@ -38,8 +38,14 @@ export function createInfoPoints({camera,canvas,getState,authorize=async()=>fals
  }
  async function transaction(method,value){return sharedRecords('points',method,value);}
  function url(record){if(typeof record.blob==='string')return record.blob;if(!urls.has(record.id))urls.set(record.id,URL.createObjectURL(record.blob));return urls.get(record.id);}
- function openImage(record){selected=record.id;showProduct(record);showImageLink(record);returnFocus=document.activeElement;$('infoImage').src=url(record);$('imageTitle').textContent=record.title;$('imageDialog').classList.remove('expanded');$('expandImage').textContent='Ampliar';$('imageDialog').showModal();}
- $('closeImage').onclick=()=>$('imageDialog').close();$('imageDialog').addEventListener('close',()=>returnFocus?.focus());$('expandImage').onclick=()=>{const on=$('imageDialog').classList.toggle('expanded');$('expandImage').textContent=on?'Ajustar':'Ampliar';};
+ function openImage(record){selected=record.id;showProduct(record);showImageLink(record);returnFocus=document.activeElement;$('infoImage').src=url(record);$('imageTitle').textContent=record.title;showSuppliers(false);$('imageDialog').showModal();}
+ $('closeImage').onclick=()=>$('imageDialog').close();$('imageDialog').addEventListener('close',()=>returnFocus?.focus());
+ function showSuppliers(open){
+  $('supplierPanel').hidden=!open;
+  $('suppliers').setAttribute('aria-expanded',String(open));
+ }
+ $('suppliers').onclick=()=>showSuppliers($('supplierPanel').hidden);
+ $('viewProduct').addEventListener('click',()=>showSuppliers(false));
  function cancel(){pending=null;creationAnchor=null;$('placeInfo').textContent='Cargar imagen y colocar punto';$('cancelPlacement').hidden=true;canvas.classList.remove('placing');status('Elegí una imagen y después marcá el elemento en el panorama.');}
  $('cancelPlacement').onclick=cancel;window.addEventListener('keydown',e=>{if(e.key==='Escape'&&pending)cancel();});
  function arm(data){pending=data;$('cancelPlacement').hidden=false;canvas.classList.add('placing');status('Hacé clic o tocá el elemento del panorama. Podés arrastrar la vista para buscarlo.');}
@@ -138,7 +144,7 @@ export function createInfoPoints({camera,canvas,getState,authorize=async()=>fals
  window.addEventListener('keydown',event=>{if(event.key==='Escape'){cancelDrag();if(creationAnchor)cancel();}});
  function update(){const state=getState();for(const record of records.values()){let b=buttons.get(record.id);if(!b){b=document.createElement('button');b.className='infoHotspot';b.textContent='i';b.setAttribute('aria-label',record.title);b.title=record.title;wireHotspot(b,record.id);$('infoLayer').append(b);buttons.set(record.id,b);}if(state.mode!=='pano'||record.sceneId!==state.spot.id){b.hidden=true;continue;}const world=new THREE.Vector3().fromArray(dragging?.record.id===record.id&&dragging.direction?dragging.direction:record.direction).multiplyScalar(50).add(camera.position),p=world.project(camera);b.hidden=p.z< -1||p.z>1||Math.abs(p.x)>1.05||Math.abs(p.y)>1.05;if(!b.hidden){b.style.left=`${(p.x+1)*canvas.clientWidth/2}px`;b.style.top=`${(1-p.y)*canvas.clientHeight/2}px`;}}}
  transaction('getAll').then(list=>{for(const r of list){if((r.blob instanceof Blob||typeof r.blob==='string')&&Array.isArray(r.direction)&&r.direction.length===3&&r.direction.every(Number.isFinite))records.set(r.id,r);}sync();}).catch(()=>{dbError=true;$('placeInfo').disabled=true;status('El navegador bloqueó el guardado local. Habilitalo para crear puntos.');});
- return{sync,update,placeAt,hasPending:()=>!!pending,cancel};
+ return{guidePoint(sceneId){const list=[...records.values()].filter(r=>r.sceneId===sceneId);const r=list.find(r=>r.model)||list[0];return r&&{direction:r.direction,button:buttons.get(r.id),model:!!r.model};},sync,update,placeAt,hasPending:()=>!!pending,cancel};
 }
 
 

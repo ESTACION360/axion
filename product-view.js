@@ -34,8 +34,8 @@ async function parse(bytes){
 export function uploadModel(){throw Error('Solo lectura')}
 export function createProductView(dialog){
  const toggle=document.createElement('button'),stage=document.createElement('section');
- const body=dialog.querySelector('.imageBody'),expand=dialog.querySelector('#expandImage');
- toggle.id='viewProduct';toggle.hidden=true;expand.before(toggle);
+ const body=dialog.querySelector('.imageBody'),suppliers=dialog.querySelector('#suppliers');
+ toggle.id='viewProduct';toggle.hidden=true;suppliers.before(toggle);
  stage.id='productStage';stage.hidden=true;
  stage.innerHTML='<div class="productCanvas"></div><p role="status"></p><footer><span>Arrastrá para girar · Botón derecho o dos dedos para mover · Rueda o pellizco para acercar</span><button>Recentrar</button></footer>';
  body.after(stage);
@@ -43,12 +43,12 @@ export function createProductView(dialog){
  let model,request,dispose,renderer;
  function image(){
   request?.abort();request=null;dispose?.();dispose=null;
-  stage.hidden=true;body.hidden=false;expand.hidden=false;toggle.textContent='Ver en 3D';
+  stage.hidden=true;body.hidden=false;suppliers.hidden=false;toggle.textContent='Ver en 3D';
  }
  dialog.addEventListener('close',image);
  toggle.onclick=async()=>{
   if(!stage.hidden){image();return;}
-  stage.hidden=false;body.hidden=true;expand.hidden=true;toggle.textContent='Volver a la ficha';
+  stage.hidden=false;body.hidden=true;suppliers.hidden=true;toggle.textContent='Volver a la ficha';
   message.textContent='Cargando modelo…';reset.disabled=true;
   const controller=request=new AbortController();
   let root;

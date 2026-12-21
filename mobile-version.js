@@ -1,1 +1,1 @@
-export const mobileVersion='0056d25b720b04bf';
+export const mobileVersion='59ac0de9ea701556';
