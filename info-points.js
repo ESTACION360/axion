@@ -6,10 +6,46 @@ export function createInfoPoints({camera,canvas,getState,authorize=async()=>fals
  const status=t=>$('infoStatus').textContent=t;
  const linkLabel=document.createElement('label');linkLabel.htmlFor='infoLink';linkLabel.textContent='Enlace de la imagen (opcional)';
  const linkInput=document.createElement('input');linkInput.id='infoLink';linkInput.type='url';linkInput.placeholder='https://…';linkInput.maxLength=2048;$('placeInfo').before(linkLabel,linkInput);
+ const supplierInput=linkInput.cloneNode();
+ supplierInput.id='infoSupplierLink';
+ const supplierLabel=document.createElement('label');
+ supplierLabel.htmlFor=supplierInput.id;
+ supplierLabel.textContent='Enlace de proveedores (opcional)';
+ $('placeInfo').before(supplierLabel,supplierInput);
  const imageLink=document.createElement('a');imageLink.id='infoImageLink';imageLink.target='_blank';imageLink.rel='noopener noreferrer';$('infoImage').before(imageLink);imageLink.append($('infoImage'));
  function validLink(value){if(!value.trim())return '';const parsed=new URL(value.trim());if(!['http:','https:'].includes(parsed.protocol)||parsed.username||parsed.password)throw Error('Usá un enlace que empiece con https:// o http://.');return parsed.href;}
  function showImageLink(record){let link='';try{link=validLink(record.link||'');}catch{}if(link){imageLink.href=link;imageLink.title='Abrir enlace de '+record.title+' en una nueva pestaña';}else{imageLink.removeAttribute('href');imageLink.removeAttribute('title');}}
- function linkEditor(record){const editor=document.createElement('div');editor.className='infoLinkEditor';const label=document.createElement('label'),input=document.createElement('input'),save=document.createElement('button');input.type='url';input.maxLength=2048;input.placeholder='https://…';input.value=record.link||'';input.id='link-'+record.id;label.htmlFor=input.id;label.textContent='Enlace de '+record.title;save.textContent='Guardar enlace';save.onclick=async()=>{if(busy||!getState().editing||!await authorize())return;let link;try{link=validLink(input.value);}catch(error){status(error.message);return;}busy=true;save.disabled=true;try{const next={...records.get(record.id),link};await transaction('put',next);records.set(record.id,next);if(selected===record.id)showImageLink(next);status(link?'Enlace guardado en la PC. Tocá la imagen para abrirlo.':'Enlace quitado.');}catch{status('No se pudo guardar el enlace.');}finally{busy=false;save.disabled=false;}};editor.append(label,input,save);return editor;}
+ function linkEditor(record,key='link'){
+  const supplier=key==='supplierLink';
+  const editor=document.createElement('div'),label=document.createElement('label');
+  const input=linkInput.cloneNode(),save=document.createElement('button'),feedback=document.createElement('small');
+  editor.className='infoLinkEditor';
+  input.id=key+'-'+record.id;
+  input.value=record[key]||'';
+  label.htmlFor=input.id;
+  label.textContent=supplier?'Enlace de proveedores':'Enlace de la imagen';
+  save.type='button';
+  save.textContent=supplier?'Guardar enlace de proveedores':'Guardar enlace';
+  feedback.setAttribute('role','status');
+  input.oninput=()=>feedback.textContent='';
+  save.onclick=async()=>{
+   if(busy||!getState().editing||!await authorize())return;
+   let link;
+   try{link=validLink(input.value);}catch{feedback.textContent='Ingresá una dirección http:// o https:// válida.';return;}
+   busy=save.disabled=input.disabled=true;
+   try{
+    const next={...records.get(record.id),[key]:link};
+    await transaction('put',next);
+    records.set(record.id,next);
+    if(selected===record.id&&!supplier)showImageLink(next);
+    input.value=link;
+    feedback.textContent=link?'Enlace guardado.':'Enlace quitado.';
+   }catch{feedback.textContent='No se pudo guardar el enlace.';}
+   finally{busy=save.disabled=input.disabled=false;}
+  };
+  editor.append(label,input,save,feedback);
+  return editor;
+ }
 
  const showProduct=createProductView($('imageDialog'));
  const field=modelField('Modelo 3D opcional · FBX hasta 50 MB');
@@ -44,7 +80,12 @@ export function createInfoPoints({camera,canvas,getState,authorize=async()=>fals
   $('supplierPanel').hidden=!open;
   $('suppliers').setAttribute('aria-expanded',String(open));
  }
- $('suppliers').onclick=()=>showSuppliers($('supplierPanel').hidden);
+ $('suppliers').onclick=()=>{
+  let url='';
+  try{url=validLink(records.get(selected)?.supplierLink||'');}catch{}
+  if(url)window.open(url,'_blank','noopener,noreferrer');
+  else showSuppliers($('supplierPanel').hidden);
+ };
  $('viewProduct').addEventListener('click',()=>showSuppliers(false));
  function cancel(){pending=null;creationAnchor=null;$('placeInfo').textContent='Cargar imagen y colocar punto';$('cancelPlacement').hidden=true;canvas.classList.remove('placing');status('Elegí una imagen y después marcá el elemento en el panorama.');}
  $('cancelPlacement').onclick=cancel;window.addEventListener('keydown',e=>{if(e.key==='Escape'&&pending)cancel();});
@@ -128,9 +169,9 @@ export function createInfoPoints({camera,canvas,getState,authorize=async()=>fals
   const view=document.createElement('button');view.textContent='Ver';view.onclick=()=>openImage(records.get(record.id));
   row.append(name,view);$('infoList').append(row);continue;
  }
- productDetail(record);const move=document.createElement('button');move.textContent='Mover';move.onclick=()=>arm({sceneId:record.sceneId,record});const remove=document.createElement('button');remove.textContent='Eliminar';remove.onclick=async()=>{if(!await authorize()||!confirm('¿Eliminar esta ficha del recorrido?'))return;if(busy)return;busy=true;try{await transaction('delete',record.id);records.delete(record.id);buttons.get(record.id)?.remove();buttons.delete(record.id);if(urls.has(record.id)){URL.revokeObjectURL(urls.get(record.id));urls.delete(record.id);}if(pending?.record?.id===record.id)cancel();renderList();status('Punto eliminado.');}catch{status('No se pudo eliminar. Intentá nuevamente.');}finally{busy=false;}};row.append(remove);$('infoList').append(linkEditor(record),modelEditor(record),row);}if(!count){const p=document.createElement('p');p.textContent='Todavía no hay puntos en este panorama.';$('infoList').append(p);}}
- $('placeInfo').onclick=async()=>{if(!await authorize())return;if(busy)return;const state=getState(),file=$('infoFile').files[0];if(state.mode!=='pano'||!state.editing)return;if(!file){status('Primero cargá una imagen.');return;}if(!['image/jpeg','image/png','image/webp','image/gif'].includes(file.type)){status('Usá una imagen JPG, PNG, WebP o GIF.');return;}if(file.size>20*1024*1024){status('La imagen debe pesar menos de 20 MB.');return;}let link;try{link=validLink($('infoLink').value);}catch(error){status(error.message);return;}busy=true;$('placeInfo').disabled=true;try{const preview=await createImageBitmap(file);preview.close();if(!getState().editing||getState().mode!=='pano'||getState().spot.id!==state.spot.id)return;arm({sceneId:state.spot.id,modelFile:field.input.files[0],blob:file,link,title:$('infoTitle').value.trim()||file.name.replace(/\.[^.]+$/,'')});if(creationAnchor?.sceneId===state.spot.id){pending.direction=creationAnchor.direction;busy=false;await placeAt({clientX:0,clientY:0});}}catch{status('No se pudo abrir la imagen o acceder al guardado local. Probá otra imagen.');}finally{busy=false;$('placeInfo').disabled=dbError;}};
- async function placeAt(event){if(!await authorize())return false;if(!pending||busy)return false;const state=getState();if(state.mode!=='pano'||!state.editing)return false;const rect=canvas.getBoundingClientRect(),ndc=new THREE.Vector2((event.clientX-rect.left)/rect.width*2-1,1-(event.clientY-rect.top)/rect.height*2),ray=new THREE.Raycaster();camera.updateMatrixWorld();ray.setFromCamera(ndc,camera);const task=pending;const record=task.record?{...task.record,direction:task.direction||ray.ray.direction.toArray()}:{id:newId(),sceneId:task.sceneId,title:task.title,blob:task.blob,link:task.link||'',direction:task.direction||ray.ray.direction.toArray()};busy=true;try{if(task.modelFile){status('Guardando modelo…');record.model=await uploadModel(task.modelFile);}await transaction('put',record);records.set(record.id,record);pending=null;creationAnchor=null;$('placeInfo').textContent='Cargar imagen y colocar punto';$('cancelPlacement').hidden=true;canvas.classList.remove('placing');if(!task.record){field.input.value='';$('infoFile').value='';$('infoTitle').value='';$('infoLink').value='';}composer.open=false;search.value='';renderList();status('Punto guardado en la PC.');}catch(error){status(error.message);}finally{busy=false;}return true;}
+ productDetail(record);const move=document.createElement('button');move.textContent='Mover';move.onclick=()=>arm({sceneId:record.sceneId,record});const remove=document.createElement('button');remove.textContent='Eliminar';remove.onclick=async()=>{if(!await authorize()||!confirm('¿Eliminar esta ficha del recorrido?'))return;if(busy)return;busy=true;try{await transaction('delete',record.id);records.delete(record.id);buttons.get(record.id)?.remove();buttons.delete(record.id);if(urls.has(record.id)){URL.revokeObjectURL(urls.get(record.id));urls.delete(record.id);}if(pending?.record?.id===record.id)cancel();renderList();status('Punto eliminado.');}catch{status('No se pudo eliminar. Intentá nuevamente.');}finally{busy=false;}};row.append(remove);$('infoList').append(linkEditor(record),linkEditor(record,'supplierLink'),modelEditor(record),row);}if(!count){const p=document.createElement('p');p.textContent='Todavía no hay puntos en este panorama.';$('infoList').append(p);}}
+ $('placeInfo').onclick=async()=>{if(!await authorize())return;if(busy)return;const state=getState(),file=$('infoFile').files[0];if(state.mode!=='pano'||!state.editing)return;if(!file){status('Primero cargá una imagen.');return;}if(!['image/jpeg','image/png','image/webp','image/gif'].includes(file.type)){status('Usá una imagen JPG, PNG, WebP o GIF.');return;}if(file.size>20*1024*1024){status('La imagen debe pesar menos de 20 MB.');return;}let link,supplierLink;try{link=validLink($('infoLink').value);supplierLink=validLink(supplierInput.value);}catch(error){status(error.message);return;}busy=true;$('placeInfo').disabled=true;try{const preview=await createImageBitmap(file);preview.close();if(!getState().editing||getState().mode!=='pano'||getState().spot.id!==state.spot.id)return;arm({sceneId:state.spot.id,modelFile:field.input.files[0],blob:file,link,supplierLink,title:$('infoTitle').value.trim()||file.name.replace(/\.[^.]+$/,'')});if(creationAnchor?.sceneId===state.spot.id){pending.direction=creationAnchor.direction;busy=false;await placeAt({clientX:0,clientY:0});}}catch{status('No se pudo abrir la imagen o acceder al guardado local. Probá otra imagen.');}finally{busy=false;$('placeInfo').disabled=dbError;}};
+ async function placeAt(event){if(!await authorize())return false;if(!pending||busy)return false;const state=getState();if(state.mode!=='pano'||!state.editing)return false;const rect=canvas.getBoundingClientRect(),ndc=new THREE.Vector2((event.clientX-rect.left)/rect.width*2-1,1-(event.clientY-rect.top)/rect.height*2),ray=new THREE.Raycaster();camera.updateMatrixWorld();ray.setFromCamera(ndc,camera);const task=pending;const record=task.record?{...records.get(task.record.id),direction:task.direction||ray.ray.direction.toArray()}:{id:newId(),sceneId:task.sceneId,title:task.title,blob:task.blob,link:task.link||'',supplierLink:task.supplierLink||'',direction:task.direction||ray.ray.direction.toArray()};busy=true;try{if(task.modelFile){status('Guardando modelo…');record.model=await uploadModel(task.modelFile);}await transaction('put',record);records.set(record.id,record);pending=null;creationAnchor=null;$('placeInfo').textContent='Cargar imagen y colocar punto';$('cancelPlacement').hidden=true;canvas.classList.remove('placing');if(!task.record){field.input.value='';$('infoFile').value='';$('infoTitle').value='';$('infoLink').value='';supplierInput.value='';}composer.open=false;search.value='';renderList();status('Punto guardado en la PC.');}catch(error){status(error.message);}finally{busy=false;}return true;}
  function directionAt(x,y){const rect=canvas.getBoundingClientRect(),ray=new THREE.Raycaster();camera.updateMatrixWorld();ray.setFromCamera(new THREE.Vector2((x-rect.left)/rect.width*2-1,1-(y-rect.top)/rect.height*2),camera);return ray.ray.direction.toArray();}
  function cancelDrag(){if(!dragging)return;const task=dragging;dragging=null;task.button.classList.remove('dragging');if(task.button.hasPointerCapture(task.pointer))task.button.releasePointerCapture(task.pointer);}
  function wireHotspot(button,id){

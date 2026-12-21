@@ -1,3 +1,4 @@
+import {createSection} from './section.js';
 import {mobileVersion} from './mobile-version.js';
 import {createEditor} from './editor.js';
 import {createDecorativeTraffic} from './decorative-traffic.js';
@@ -83,7 +84,7 @@ const clayMaterial=new THREE.ShaderMaterial({
   }
   gl_FragColor=vec4(color*tone,buildingAlpha);
   if(cutHeight-world.y<cutWidth&&abs(n.y)<.98)
-   gl_FragColor.rgb=vec3(.87,.16,.025);
+   gl_FragColor.rgb=vec3(.456,.305,.716);
   #include <colorspace_fragment>
  }`
 });
@@ -165,7 +166,27 @@ cutPanel.innerHTML=`<button id="cutToggle" aria-pressed="false" aria-controls="c
  <input id="cutHeight" type="range" min="0.25" max="10" step="0.05" value="5.10">
  <small>Se oculta la parte de la estación por encima del corte.</small>`;
 $('editToggle').after(cutPanel);
-let bakeTimer;
+const layerPanel=document.createElement('fieldset');
+layerPanel.id='modelLayers';
+layerPanel.innerHTML='<legend>Elementos visibles</legend>';
+cutPanel.after(layerPanel);
+const modelLayers=[
+ ['Mobiliario',/^(Interior_[0-9]$|mesh5123221$|GÓNDOLA|Mobiliario)/i],
+ ['Luminarias',/^Luminarias/i],
+ ['Ventilación',/^(Ductos|Ventilaci[oó]n)/i]
+].map(([name,pattern])=>{
+ const label=document.createElement('label'),input=document.createElement('input');
+ input.type='checkbox';input.checked=true;
+ label.append(input,name);layerPanel.append(label);
+ const group=new THREE.Group();
+ group.name=name;
+ input.onchange=()=>{
+  group.visible=input.checked;
+  setCut($('cutToggle').getAttribute('aria-pressed')==='true');
+ };
+ return {pattern,group,input};
+});
+let bakeTimer,fillSection,sectionFrame;
 function setCut(on){
  const height=$('cutHeight').valueAsNumber;
  $('cutToggle').setAttribute('aria-pressed',String(on));
@@ -173,6 +194,11 @@ function setCut(on){
  $('cutHeight').setAttribute('aria-valuetext',$('cutValue').textContent);
  cutPlane.constant=on?height:10000;
  clayMaterial.uniforms.cutHeight.value=floorMaterial.uniforms.cutHeight.value=cutPlane.constant;
+ cancelAnimationFrame(sectionFrame);
+ if(fillSection){
+  if(on)sectionFrame=requestAnimationFrame(()=>fillSection(height));
+  else fillSection(null);
+ }
  clearTimeout(bakeTimer);
  if(model)bakeTimer=setTimeout(()=>bakeSun(model,architecture),140);
 }
@@ -352,7 +378,7 @@ function addStationEdges(root,meshes){
  for(const mesh of meshes){
   if(mesh.material!==clayMaterial&&mesh.material!==floorMaterial)continue;
   let parent=mesh;
-  while(parent!==root&&parent.name.trim().toLowerCase()!=='techo')parent=parent.parent;
+  while(parent!==root&&!modelLayers.some(layer=>layer.group===parent)&&parent.name.trim().toLowerCase()!=='techo')parent=parent.parent;
   if(!batches.has(parent))batches.set(parent,[]);
   const vertices=batches.get(parent);
   matrix.copy(parent.matrixWorld).invert().multiply(mesh.matrixWorld);
@@ -391,6 +417,11 @@ function applyMaquetteStyle(root){
   if(!o.geometry.attributes.normal)o.geometry.computeVertexNormals();
  }
  prepareVisibility(meshes);
+ for(const {pattern,group,input} of modelLayers){
+  root.add(group);
+  for(const mesh of meshes)if(pattern.test(mesh.name))group.attach(mesh);
+  input.disabled=!group.children.length;
+ }
  for(const o of meshes)if(o.material===clayMaterial||o.material===floorMaterial)stationParts.add(o);
  architecture=meshes;
  bakeSun(root,meshes);
@@ -406,6 +437,19 @@ function applyMaquetteStyle(root){
  }
  for(const mesh of meshes)if(/^neon(?:[ _.\-]*\d+)?$/i.test(mesh.name))illuminateSign(mesh);
  addStationEdges(root,meshes);
+ fillSection=createSection(root,meshes.filter(o=>stationParts.has(o)&&
+  (o.material===clayMaterial||o.material===floorMaterial)&&!['Box010','Box3038'].includes(o.name)));
+ // El frente es una lámina y la ventana lateral tiene dos caras separadas.
+ // Componer después de las aristas y antes del entorno que se desvanece.
+ for(const mesh of meshes){
+  if(mesh.name!=='Box010'&&mesh.name!=='Box3038')continue;
+  mesh.material=new THREE.MeshBasicMaterial({
+   color:0xd5e5e3,transparent:true,opacity:mesh.name==='Box010'?.38:.21,
+   side:THREE.DoubleSide,depthWrite:false,clippingPlanes:[cutPlane]
+  });
+  mesh.material.forceSinglePass=true;
+  mesh.renderOrder=-2.5;
+ }
 }
 
 const spots=[];
@@ -588,6 +632,7 @@ let panoramaGroups,decorativeTraffic;
 let editor;
 function ui(){
  cutPanel.hidden=mode!=='model';
+ layerPanel.hidden=mode!=='model';
  if(mode==="pano"||mode==="model")releaseUnused();
  environmentPanel.hidden=mode!=='model';
  homePanel.hidden=mode!=='model';
