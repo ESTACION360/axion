@@ -37,8 +37,34 @@ export function planRoutes(paths){
   const length=points.reduce((sum,p,i)=>sum+(i?p.distanceTo(points[i-1]):0),0);
   return {points,length};
  }).sort((a,b)=>b.length-a.length);
- // Stagger departures, regardless of the distance to the common exit.
- const speed=4.2,interval=10,period=interval*routes.length;
- routes.forEach((r,i)=>{r.delay=i*interval;});
- return {routes,speed,period};
+ // Reserve the entire route until the previous vehicle exits.
+ const speed=4.2,ramp=1.6;
+ let period=0;
+ for(const r of routes){
+  r.delay=period;
+  let distance=0;
+  r.stop=r.length/2;
+  for(let j=1;j<r.points.length;j++){
+   const a=r.points[j-1],b=r.points[j],segment=a.distanceTo(b);
+   if(a.z>0&&b.z<=0&&Math.abs(b.x)<15){
+    r.stop=distance+segment*a.z/(a.z-b.z);
+    break;
+   }
+   distance+=segment;
+  }
+  r.arrival=r.delay+r.stop/speed+ramp/2;
+  r.release=r.arrival+4;
+  r.finish=r.release+(r.length-r.stop)/speed+ramp/2;
+  period=r.finish+2;
+ }
+ return {routes,speed,period,ramp};
+}
+
+// Distance along a route, with continuous velocity down to zero and back.
+export function distanceAt(t,r,{speed,ramp}){
+ if(t<r.arrival-ramp)return (t-r.delay)*speed;
+ if(t<r.arrival)return r.stop-speed*(r.arrival-t)**2/(2*ramp);
+ if(t<=r.release)return r.stop;
+ if(t<r.release+ramp)return r.stop+speed*(t-r.release)**2/(2*ramp);
+ return r.stop+speed*(t-r.release-ramp/2);
 }

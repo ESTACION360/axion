@@ -99,6 +99,8 @@ const asphalt=painted(3),walk=painted(4),grass=painted(5),curb=painted(7);
 const solarTarget=new THREE.WebGLRenderTarget(mobile?1024:2048,mobile?1024:2048);
 solarTarget.depthTexture=new THREE.DepthTexture(solarTarget.width,solarTarget.height);
 function bakeSun(root,meshes){
+ const traffic=root.getObjectByName('Circulación'),trafficVisible=traffic?.visible;
+ if(traffic)traffic.visible=false;
  const visible=root.visible;
  root.visible=true;
  const light=new THREE.OrthographicCamera(-110,110,110,-110,1,550);
@@ -115,6 +117,7 @@ function bakeSun(root,meshes){
  renderer.render(root,light);
  renderer.setRenderTarget(null);
  root.visible=visible;
+ if(traffic)traffic.visible=trafficVisible;
  depth.dispose();
  slicedDepth.dispose();
  meshes.forEach((o,i)=>{
