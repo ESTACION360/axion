@@ -933,14 +933,36 @@ function installGuide(){
  try{help.classList.toggle('seen',!!localStorage.getItem('axion-guide-seen'));}catch{}
  const layer=document.createElement('div');
  layer.id='guideLayer';
- layer.innerHTML='<div id="guideRing"></div><section id="guideCard" aria-label="Guía automática"><div><strong id="guideTitle"></strong><button id="guidePause">Pausar</button><button id="guideExit">Salir</button></div><p id="guideText" aria-live="polite"></p><div id="guideProgress"></div></section>';
+ layer.innerHTML='<div id="guideRing"></div><section id="guideCard" aria-label="Guía automática"><div><strong id="guideTitle"></strong><button id="guideSound" aria-label="Silenciar guía" aria-pressed="true">🔊</button><button id="guidePause">Pausar</button><button id="guideExit">Salir</button></div><p id="guideText" aria-live="polite"></p><div id="guideProgress"></div></section>';
  let active=false,paused=false,target=null,frame;
  const el=id=>layer.querySelector('#'+id);
+ const voice=new Audio();
+ const sound=el('guideSound');
+ let speaking=false;
+ const voiceId=text=>Array.from(text).reduce((h,c)=>Math.imul(h^c.charCodeAt(0),16777619)>>>0,2166136261).toString(16);
+ function playVoice(){
+  if(!paused&&!document.hidden&&speaking)voice.play().catch(error=>{
+   if(error.name!=='AbortError')speaking=false;
+  });
+ }
+ voice.onended=voice.onerror=()=>{speaking=false;};
+ sound.onclick=()=>{
+  voice.muted=!voice.muted;
+  sound.textContent=voice.muted?'🔇':'🔊';
+  sound.setAttribute('aria-pressed',String(!voice.muted));
+  sound.setAttribute('aria-label',voice.muted?'Activar voz':'Silenciar guía');
+  if(!voice.muted&&voice.paused&&!voice.ended&&active){speaking=true;playVoice();}
+ };
+ document.addEventListener('visibilitychange',()=>{
+  if(active){if(document.hidden)voice.pause();else playVoice();}
+ });
  function paint(){
   const rect=target?.getBoundingClientRect(),ring=el('guideRing');
-  ring.hidden=!rect?.width;
-  if(rect?.width)Object.assign(ring.style,{left:rect.left-4+'px',top:rect.top-4+'px',width:rect.width+8+'px',height:rect.height+8+'px'});
-  el('guideCard').classList.toggle('low',!!rect&&rect.top<innerHeight*.45);
+  const focused=rect?.width&&rect.height;
+  ring.classList.toggle('sceneFocus',!focused);
+  const box=focused?rect:{left:innerWidth*.05,top:innerHeight*.22,width:innerWidth*.9,height:innerHeight*.59};
+  Object.assign(ring.style,{left:box.left-4+'px',top:box.top-4+'px',width:box.width+8+'px',height:box.height+8+'px'});
+  el('guideCard').classList.toggle('low',!!focused&&rect.top<innerHeight*.45);
   frame=requestAnimationFrame(paint);
  }
  function mount(){
@@ -950,13 +972,14 @@ function installGuide(){
  function pause(){
   paused=!paused;
   el('guidePause').textContent=paused?'Seguir':'Pausar';
+  if(paused)voice.pause();else playVoice();
   const video=$('promoStage').querySelector('video');
   if(video)paused?video.pause():video.play().catch(()=>{});
  }
  function exit(){active=false;}
  function keys(e){
   if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();exit();}
-  if(e.key==='Tab'){e.preventDefault();(document.activeElement===el('guidePause')?el('guideExit'):el('guidePause')).focus();}
+  if(e.key==='Tab'){e.preventDefault();const buttons=[sound,el('guidePause'),el('guideExit')];buttons[(buttons.indexOf(document.activeElement)+(e.shiftKey?2:1))%3].focus();}
  }
  el('guideExit').onclick=exit;el('guidePause').onclick=pause;
  const stop=Symbol();
@@ -977,11 +1000,19 @@ function installGuide(){
   mount();target=typeof button==='string'?$(button):button;
   if(target?.closest('#panel'))target.scrollIntoView({block:'nearest'});
   el('guideTitle').textContent=title;el('guideText').textContent=text;
+  voice.pause();
+  voice.src='./guia/'+voiceId(title+' '+text)+'.wav';
+  speaking=true;
+  playVoice();
   // Lectura a 150 palabras por minuto y dos segundos para ubicar el control.
   const words=(title+' '+text).trim().split(/\s+/).length;
   const duration=Math.max(ms+2000,2000+words*400);
   el('guideProgress').style.transform='scaleX(0)';
-  await wait(duration,null,t=>el('guideProgress').style.transform='scaleX('+t+')');
+  await wait(duration,null,t=>el('guideProgress').style.transform='scaleX('+(t*.97)+')');
+  if(speaking)await wait(20000,()=>!speaking);
+  speaking=false;voice.pause();
+  el('guideProgress').style.transform='scaleX(1)';
+  await wait(350);
  }
  const settled=()=>!transition&&!loadingSpot;
  help.onclick=async()=>{
@@ -1036,7 +1067,7 @@ function installGuide(){
         await explain('Modelo 3D','Cuando la ficha incluye un modelo, podés abrirlo acá.','viewProduct');
         $('viewProduct').click();target=null;
         await wait(9000,()=>$('productStage').querySelector('canvas'));
-        if($('productStage').querySelector('canvas'))await explain('Explorá el producto','Arrastrá para girarlo y usá dos dedos para acercarlo.',null,3200);
+        if($('productStage').querySelector('canvas'))await explain('Explorá el producto','Arrastrá para girarlo y usá dos dedos para acercarlo.','productStage',3200);
        }
        await explain('Cerrar ficha','Cerrá la ficha para seguir explorando.','closeImage',1700);
        $('closeImage').click();mount();
@@ -1053,7 +1084,7 @@ function installGuide(){
    $('promotions').click();mount();target=null;
    await wait(5000,()=>$('promoStage').querySelector('img,video')||$('promoStage').textContent!=='Cargando promociones…');
    if($('promoStage').querySelector('img,video')){
-    await explain('Promociones vigentes','Deslizá hacia los lados o usá las flechas para pasar de una promoción a otra.','promoNext',4200);
+    await explain('Promociones vigentes','Deslizá hacia los lados o usá las flechas para pasar de una promoción a otra.',$('promoNext').disabled?'promoStage':'promoNext',4200);
     if(!$('promoNext').disabled){$('promoNext').click();await wait(2000);}
    }
    await explain('Volver','Cerrá con la cruz para volver al recorrido.','promoClose',1800);
@@ -1064,7 +1095,7 @@ function installGuide(){
    try{localStorage.setItem('axion-guide-seen','1');}catch{}
   }catch(error){if(error!==stop)console.error(error);}
   finally{
-   active=false;cancelAnimationFrame(frame);layer.remove();
+   active=false;speaking=false;voice.pause();voice.removeAttribute('src');voice.load();cancelAnimationFrame(frame);layer.remove();
    document.removeEventListener('keydown',keys,true);
    for(const d of [$('imageDialog'),$('promoViewer')])if(d.open)d.close();
    closeSettings();$('cutHeight').value=height;setCut(cut);
