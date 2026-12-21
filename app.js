@@ -646,7 +646,7 @@ function ui(){
  $('nameEditor').hidden=!spots.length;
  $('modelEditControls').hidden=!spots.length||mode!=='model';infoPoints.sync();panoramaLinks.sync();editor?.sync();
  if(mode!=='model'||!editing)transform.detach();else if(!transition)selectPoint(selectedSpot.id);
- if(editing){$('mode').textContent=mode==='pano'?'EDICIÓN · '+activeSpot.title.toUpperCase():'MODO EDICIÓN';$('hint').textContent=mode==='pano'?'Ubicá puntos 360° o agregá información sobre el panorama':'Seleccioná un punto y movelo con las flechas';for(const spot of spots)$(spot.button).classList.toggle('active',mode==='pano'&&spot===activeSpot);return;}const isPano=mode==='pano';$('mode').textContent=isPano?`${activeSpot.section} · ${activeSpot.title} · 360°`.toUpperCase():mode==='entering'?`ENTRANDO · ${activeSpot.title.toUpperCase()}…`:mode==='leaving'?'VOLVIENDO A LA MAQUETA…':'MAQUETA 3D';$('overview').classList.toggle('active',!isPano);for(const spot of spots)$(spot.button).classList.toggle('active',isPano&&spot===activeSpot);$('hint').textContent=isPano?'Arrastrá para mirar · Alejá más la vista para volver a la maqueta':'Doble clic o doble toque en un círculo rojo para entrar';}
+ if(editing){$('mode').textContent=mode==='pano'?'EDICIÓN · '+activeSpot.title.toUpperCase():'MODO EDICIÓN';$('hint').textContent=mode==='pano'?'Ubicá puntos 360° o agregá información sobre el panorama':'Seleccioná un punto y movelo con las flechas';for(const spot of spots)$(spot.button).classList.toggle('active',mode==='pano'&&spot===activeSpot);return;}const isPano=mode==='pano';$('mode').textContent=isPano?`${activeSpot.section} · ${activeSpot.title} · 360°`.toUpperCase():mode==='entering'?`ENTRANDO · ${activeSpot.title.toUpperCase()}…`:mode==='leaving'?'VOLVIENDO A LA MAQUETA…':'MAQUETA 3D';$('overview').classList.toggle('active',!isPano);for(const spot of spots)$(spot.button).classList.toggle('active',isPano&&spot===activeSpot);$('hint').textContent=isPano?'Arrastrá para mirar · Alejá más la vista para volver a la maqueta':'Tocá un círculo rojo para entrar';}
 
 function animateTo(end,target,duration,done){transition={start:performance.now(),duration,from:camera.position.clone(),to:end.clone(),q0:camera.quaternion.clone(),q1:new THREE.Quaternion(),done};const temp=camera.clone();temp.position.copy(end);temp.lookAt(target);transition.q1.copy(temp.quaternion);controls.enabled=false;}
 const panoramaFade=document.createElement('div');panoramaFade.id='panoramaFade';panoramaFade.setAttribute('aria-hidden','true');document.body.append(panoramaFade);
@@ -714,7 +714,7 @@ function reset(){loadingSpot=null;notice.hidden=true;if(!ready||transition)retur
 function zoom(delta){if(!ready||transition)return;if(mode==='pano'){camera.fov=THREE.MathUtils.clamp(camera.fov+delta*5,40,100);camera.updateProjectionMatrix();if(delta>0&&camera.fov>=100){exitPull+=delta;if(exitPull>=3&&!editing)leave();}else exitPull=0;}else{const offset=camera.position.clone().sub(controls.target);offset.multiplyScalar(delta>0?1.17:.85).clampLength(controls.minDistance,controls.maxDistance);camera.position.copy(controls.target).add(offset);controls.update();}}
 $('overview').onclick=()=>mode==='pano'?leave(true):reset();$('home').onclick=reset;$('plus').onclick=()=>zoom(-1);$('minus').onclick=()=>zoom(1);$('fullscreen').onclick=()=>{const p=document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();p?.catch(()=>{});};$('closeMenu').onclick=()=>{$('panel').hidden=true;$('openMenu').hidden=false;if(editing)$('pointEditor').hidden=false;};$('openMenu').onclick=()=>{$('panel').hidden=false;$('openMenu').hidden=true;if(editing&&innerWidth<=650)$('pointEditor').hidden=true;};if(innerWidth<650)$('closeMenu').click();
 renderer.domElement.addEventListener('wheel',e=>{if(mode==='pano'){e.preventDefault();zoom(Math.sign(e.deltaY));}},{passive:false});
-const pointers=new Map();let pinch=0,down=null,lastMarkerTap=null;
+const pointers=new Map();let pinch=0,down=null;
 function hitsMarker(e){
  if(!ready||!marker.visible||mode!=='model')return null;
  const rect=renderer.domElement.getBoundingClientRect();let closest=null,best=Infinity;
@@ -726,20 +726,16 @@ function hitsMarker(e){
  if(d<=radius&&d<best){closest=spot;best=d;}
  }return closest;
 }
-renderer.domElement.addEventListener('pointerdown',e=>{pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});down={x:e.clientX,y:e.clientY,time:performance.now(),moved:false};renderer.domElement.setPointerCapture(e.pointerId);if(pointers.size===2){down=null;lastMarkerTap=null;const a=[...pointers.values()];pinch=Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y);}});
+renderer.domElement.addEventListener('pointerdown',e=>{pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});down={x:e.clientX,y:e.clientY,markerId:hitsMarker(e)?.id,moved:false};renderer.domElement.setPointerCapture(e.pointerId);if(pointers.size===2){down=null;const a=[...pointers.values()];pinch=Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y);}});
 renderer.domElement.addEventListener('pointermove',e=>{const old=pointers.get(e.pointerId);if(!old)return;if(down&&Math.hypot(e.clientX-down.x,e.clientY-down.y)>10)down.moved=true;pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});if(mode!=='pano')return;if(pointers.size===1){yaw+=(e.clientX-old.x)*.004;pitch=THREE.MathUtils.clamp(pitch+(e.clientY-old.y)*.004,-1.4,1.4);}else{const a=[...pointers.values()],d=Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y);if(Math.abs(d-pinch)>7){zoom(d<pinch?1:-1);pinch=d;}}});
 function release(e){
  pointers.delete(e.pointerId);
- const now=performance.now(),hit=hitsMarker(e);
+ const hit=hitsMarker(e);
  if(editing){if(down&&!down.moved){if(mode==='pano'&&infoPoints.hasPending())void infoPoints.placeAt(e);else if(hit)editor.inspect(hit.id);}down=null;return;}
- if(down&&!down.moved&&now-down.time<400&&hit){
-  if(lastMarkerTap&&lastMarkerTap.id===hit.id&&now-lastMarkerTap.time<400&&Math.hypot(e.clientX-lastMarkerTap.x,e.clientY-lastMarkerTap.y)<32){lastMarkerTap=null;enter(hit.id);}
-  else lastMarkerTap={id:hit.id,time:now,x:e.clientX,y:e.clientY};
- }else lastMarkerTap=null;
+ if(down&&!down.moved&&e.button===0&&hit&&hit.id===down.markerId)enter(hit.id);
  down=null;
 }
-renderer.domElement.addEventListener('pointerup',release);renderer.domElement.addEventListener('pointercancel',e=>{pointers.delete(e.pointerId);down=null;lastMarkerTap=null;});
-renderer.domElement.addEventListener('dblclick',e=>{if(editing||mode!=='model')return;const spot=hitsMarker(e);if(spot)enter(spot.id);});
+renderer.domElement.addEventListener('pointerup',release);renderer.domElement.addEventListener('pointercancel',e=>{pointers.delete(e.pointerId);down=null;});
 window.addEventListener('resize',()=>{resolution();camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
 async function cachedModel(url){
  const db=await new Promise((resolve,reject)=>{
