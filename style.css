@@ -197,3 +197,7 @@ body.night{color-scheme:dark;background:#10192c;color:#f1f4fc}
   transition:background-color 1.6s ease-in-out,color 1.6s ease-in-out,border-color 1.6s ease-in-out,box-shadow 1.6s ease-in-out;
  }
 }
+
+.bottom #toolbarActions #installAxion{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:40px;background:#b00063;color:white;font-size:14px;font-weight:600}
+#toolbarActions #installAxion::after{display:none}
+.guiding #installAxion{display:none!important}
