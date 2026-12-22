@@ -166,3 +166,34 @@ body.editing .infoHotspot{cursor:grab;touch-action:none;user-select:none}body.ed
 #guideRing.sceneFocus:after{display:none}
 #guideLayer #guideCard #guideSound{padding:0;width:34px;flex:none;font-size:16px}
 @media(max-width:400px){#guideLayer #guideCard button{padding:0 7px}#guideCard{padding:10px 12px 13px}#guideTitle{font-size:14px}}
+
+.bottom #nightMode{display:grid;place-items:center;padding:0}
+body.night{color-scheme:dark;background:#10192c;color:#f1f4fc}
+.night :is(header,#panel,.bottom,#openMenu,#toolbarActions,#pointEditor,#imageDialog,#guideCard){
+ background:#161f32;color:#f1f4fc;border-color:#35405a;box-shadow:0 8px 32px #03071455,inset 0 0 0 1px #b5c6ff20
+}
+.night #loader{background:#10192c}
+.night .brand,.night #modelLayers,.night #toolbarActions #cutToggle{color:#f1f4fc}
+.night :is(.subtitle,small,.panelNote,#closeMenu,.sectionTitle,.sectionTitle span,#panoramaGroups .sectionTitle>span:first-child,#pointEditor p){color:#b2c2dd;border-color:#45516b}
+.night .bottom button,.night #toolbarActions #cutToggle{background:transparent}
+.night :is(.panoCard,.overview:not(#promotions),#pointEditor select,#pointEditor input:not([type=checkbox]),#imageDialog button),.night .bottom #toolbarActions #editToggle{background:#253149;color:#eef2ff;border-color:#384863}
+.night .bottom button:hover,.night #toolbarActions #cutToggle:hover,.night .overview.active:not(#promotions),.night .panoCard:hover{background:#344361}
+.night .bottom #nightMode{background:#483154;color:#ffadf6}
+.night #cutValue{color:#ffa2ee}
+.night #cutHeight{accent-color:#f685dc}
+.night #modelLayers,.night #cutPanel{border-color:#37445d}
+.night #guideHelp i{box-shadow:0 0 0 2px #161f32}
+.night .panoCard.active{border-color:#ff93ea;box-shadow:0 0 0 1px #ff93ea}
+.night .bottom #settingsToggle{background:transparent;color:#eef2ff}
+.night .bottom #settingsToggle:is(:hover,[aria-expanded=true]){background:#344361}
+.night #pointEditor :is(button,nav button,.edRow button:first-child,.infoName){background:#253149;color:#eef2ff}
+.night #pointEditor nav button[aria-pressed=true]{color:#ffabef;border-color:#ff83dd}
+.night #pointEditor #edStatus,.night #pointEditor a{color:#bdceec}
+.night #pointEditor button:hover{background:#344361}
+.night #imageDialog .imageBar{background:#161f32;color:#eef2ff;border-color:#37445d}
+
+@media (prefers-reduced-motion:no-preference){
+ body.changingTheme,body.changingTheme :is(header,.brand,.subtitle,#panel,#openMenu,#closeMenu,.overview,.panoCard,.sectionTitle,.sectionTitle span,small,.panelNote,.bottom,.bottom button,#toolbarActions,#modelLayers,#cutPanel,#cutValue,#pointEditor,#pointEditor :is(input,select,p),#imageDialog,.imageBar){
+  transition:background-color 1.6s ease-in-out,color 1.6s ease-in-out,border-color 1.6s ease-in-out,box-shadow 1.6s ease-in-out;
+ }
+}

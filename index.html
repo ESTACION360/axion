@@ -1,4 +1,4 @@
-<!doctype html><html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AXION APP MANUAL</title><meta name="theme-color" content="#eef0f2"><link rel="icon" type="image/svg+xml" sizes="any" href="./axion-icon.svg"><link rel="stylesheet" href="style.css?v=14"><script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script><link rel="stylesheet" href="editor.css"></head><body>
+<!doctype html><html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AXION APP MANUAL</title><meta name="theme-color" content="#eef0f2"><link rel="icon" type="image/svg+xml" sizes="any" href="./axion-icon.svg"><link rel="stylesheet" href="style.css?v=16"><script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script><link rel="stylesheet" href="editor.css"></head><body>
 <main id="viewer" aria-label="Visor interactivo de la estación"></main>
 <div id="infoLayer"></div><header><span class="brand"><img src="./axion-icon.svg" alt="" width="26" height="26">AXION</span><span class="subtitle">APP MANUAL</span></header>
 
@@ -13,7 +13,7 @@
 <script type="module">
 const title=document.getElementById('loadText');
 title.textContent='Iniciando visor 3D…';
-import('./app.js?v=13').catch(error=>{
+import('./app.js?v=15').catch(error=>{
  console.error(error);
  document.getElementById('loader').classList.add('failed');
  title.textContent='No se pudo iniciar el visor 3D';

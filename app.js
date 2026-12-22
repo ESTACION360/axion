@@ -29,9 +29,51 @@ const camera=new THREE.PerspectiveCamera(48,innerWidth/innerHeight,.08,2000), co
 // Una sola proyección solar para toda la maqueta estática.
 const sun=new THREE.Vector3(-.46,1,.36).normalize();
 const solarMatrix=new THREE.Matrix4();
+const night={value:0};
+const nightButton=document.createElement('button');
+nightButton.id='nightMode';
+nightButton.setAttribute('aria-label','Modo noche');
+$('home').after(nightButton);
+const daySky=scene.background.clone(),nightSky=new THREE.Color('#10192c');
+let nightTarget=0,nightFade=null;
+function updateNight(now){
+ if(!nightFade)return;
+ const t=THREE.MathUtils.smoothstep(now-nightFade.start,0,nightFade.duration);
+ night.value=THREE.MathUtils.lerp(nightFade.from,nightTarget,t);
+ scene.background.lerpColors(daySky,nightSky,night.value);
+ movingUntil=Math.max(movingUntil,now+80);
+ if(t===1){nightFade=null;document.body.classList.remove('changingTheme');}
+}
+function setNight(enabled,animate=false){
+ nightTarget=Number(enabled);
+ if(animate&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+  document.body.classList.add('changingTheme');
+  nightFade={from:night.value,start:performance.now(),duration:1600};
+ }else{
+  nightFade=null;
+  document.body.classList.remove('changingTheme');
+  night.value=nightTarget;
+  scene.background.copy(enabled?nightSky:daySky);
+ }
+ document.body.classList.toggle('night',enabled);
+
+ document.querySelector('meta[name="theme-color"]').content=enabled?'#10192c':'#eef0f2';
+ nightButton.setAttribute('aria-pressed',String(enabled));
+ nightButton.title=enabled?'Volver al día':'Modo noche';
+ nightButton.innerHTML='<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(enabled?
+ '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>':
+ '<path d="M21 13A9 9 0 0 1 11 3a8 8 0 0 0 10 10Z"/>')+'</svg>';
+}
+let savedNight=false;
+try{savedNight=localStorage.getItem('axion-night')==='1';}catch{}
+setNight(savedNight);
+nightButton.onclick=()=>{
+ setNight(!nightTarget,true);
+ try{localStorage.setItem('axion-night',String(nightTarget));}catch{}
+};
 const clayMaterial=new THREE.ShaderMaterial({
  side:THREE.DoubleSide,
- uniforms:{environmentTone:{value:1},buildingAlpha:{value:1},
+ uniforms:{night,environmentTone:{value:1},buildingAlpha:{value:1},
   cutHeight:{value:10000},paint:{value:0},sun:{value:sun},solarMatrix:{value:solarMatrix},shade:{value:null}},
  vertexShader:`
  varying vec3 face,world,shadowPos;
@@ -44,7 +86,7 @@ const clayMaterial=new THREE.ShaderMaterial({
  }`,
  fragmentShader:`
  varying vec3 face,world,shadowPos;
- uniform float paint,environmentTone,buildingAlpha;
+ uniform float night,paint,environmentTone,buildingAlpha;
  uniform vec3 sun;
  uniform sampler2D shade;
  uniform float cutHeight;
@@ -74,6 +116,27 @@ const clayMaterial=new THREE.ShaderMaterial({
   if(paint==6.)color=vec3(.86,.858,.82);
   if(paint==7.)color=vec3(.61,.675,.596);
   if(paint==1.||paint==2.)tone*=environmentTone;
+  vec3 nocturnal=vec3(0.);
+  if(night>0.){
+   vec3 light=vec3(.023,.043,.093)*(.55+.7*lit+.35*top);
+   if(paint==0.||paint==6.||paint==5.){
+    // Las islas se repiten a lo largo del alero. Su luz cae sobre la playa.
+    vec2 d=world.xz-vec2(.55,.8);
+    d.x-=clamp(floor(d.x/6.32)+.5,-1.5,1.5)*6.32;
+    float pool=1.-smoothstep(.3,6.2,length(d*vec2(1.,.79)));
+    float under=1.-smoothstep(5.1,5.9,world.y);
+    light+=vec3(.55,.68,.86)*pool*under;
+    float shop=(1.-smoothstep(13.,18.,abs(world.x)))*smoothstep(13.,19.,-world.z);
+    light+=vec3(.83,.59,.34)*shop*(1.-smoothstep(4.5,6.4,world.y));
+    vec3 door=world-vec3(1.95,2.,-16.55);
+    light+=vec3(.68,.36,.14)*(1.-smoothstep(.5,6.,length(door)));
+    float rim=abs(max(abs(world.x-.62)-15.55,abs(world.z-.75)-4.93));
+    light+=vec3(.48,.035,.38)*(1.-smoothstep(0.,1.3,length(vec2(rim,world.y-6.8))));
+    light+=vec3(.048,.064,.098);
+   }
+   nocturnal=color*light*tone;
+  }
+  if(night<1.){
   vec2 uv=shadowPos.xy;
   float border=1.-smoothstep(.44,.5,max(abs(uv.x-.5),abs(uv.y-.5)));
   if(border>0.&&shadowPos.z<1.&&shadowPos.z>0.){
@@ -84,7 +147,8 @@ const clayMaterial=new THREE.ShaderMaterial({
    }
    tone*=1.-.21*border*occlusion/9.;
   }
-  gl_FragColor=vec4(color*tone,buildingAlpha);
+  }
+  gl_FragColor=vec4(mix(color*tone,nocturnal,night),buildingAlpha);
   if(cutHeight-world.y<cutWidth&&abs(n.y)<.98)
    gl_FragColor.rgb=vec3(.456,.305,.716);
   #include <colorspace_fragment>
@@ -92,6 +156,7 @@ const clayMaterial=new THREE.ShaderMaterial({
 });
 function painted(kind){
  const mat=clayMaterial.clone();
+ mat.uniforms.night=night;
  mat.uniforms.paint.value=kind;
  return mat;
 }
@@ -264,6 +329,7 @@ function applyFade(building){
  if(!building.fade&&!building.material)return;
  if(!building.material){
   building.material=buildingMaterial.clone();
+  building.material.uniforms.night=night;
   building.material.uniforms.paint.value=building.tree?2:1;
   building.material.uniforms.shade.value=solarTarget.depthTexture;
   building.material.uniforms.solarMatrix.value=solarMatrix;
@@ -897,7 +963,7 @@ lastFrame=now;if(transition?.fadeTarget){const t=Math.min((now-transition.start)
   model.visible=false;pano.visible=true;pano.material.opacity=1;
   camera.position.copy(panoPos);restoreView(activeSpot);
  }
-}if(t===1){const cb=transition.done;transition=null;if(pano)pano.material.opacity=1;cb();}}else if(mode==='pano'){camera.rotation.set(pitch,yaw,0,'YXZ');}else if(mode==='model'){controls.update();constrainMap();if(!document.body.classList.contains("guiding")&&spots.length&&!loadingSpot&&!editing&&now-lastExit>2000&&camera.position.distanceToSquared(limitedHome())>0.0001){const nearest=spots.reduce((a,b)=>camera.position.distanceTo(a.pos)<camera.position.distanceTo(b.pos)?a:b);if(camera.position.distanceTo(nearest.pos)<4)enter(nearest.id);}}if(mode==='model')moveEntrance?.(now);if(!drawMobile(now))return;for(const spot of spots)spot.ring.scale.setScalar(1+Math.sin(now*.002)*.06);decorativeTraffic?.update(now,mode==='model'&&!editing);updateVisibility(now);circulation?.update(now);renderer.render(scene,camera);infoPoints.update();panoramaLinks.update();});
+}if(t===1){const cb=transition.done;transition=null;if(pano)pano.material.opacity=1;cb();}}else if(mode==='pano'){camera.rotation.set(pitch,yaw,0,'YXZ');}else if(mode==='model'){controls.update();constrainMap();if(!document.body.classList.contains("guiding")&&spots.length&&!loadingSpot&&!editing&&now-lastExit>2000&&camera.position.distanceToSquared(limitedHome())>0.0001){const nearest=spots.reduce((a,b)=>camera.position.distanceTo(a.pos)<camera.position.distanceTo(b.pos)?a:b);if(camera.position.distanceTo(nearest.pos)<4)enter(nearest.id);}}if(mode==='model')moveEntrance?.(now);updateNight(now);if(!drawMobile(now))return;for(const spot of spots)spot.ring.scale.setScalar(1+Math.sin(now*.002)*.06);decorativeTraffic?.update(now,mode==='model'&&!editing);updateVisibility(now);circulation?.update(now);renderer.render(scene,camera);infoPoints.update();panoramaLinks.update();});
 
 
 
