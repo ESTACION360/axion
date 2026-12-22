@@ -897,7 +897,7 @@ async function enter(id=activeSpot.id){
 function leave(full=false,next=null){loadingSpot=null;notice.hidden=true;if(!ready||transition)return;if(mode==='model'){if(full)reset();return;}if(mode!=='pano')return;mode='leaving';ui();pano.visible=true;pano.material.opacity=1;model.visible=true;marker.visible=true;camera.fov=48;camera.updateProjectionMatrix();const target=homeTarget;const dest=full?limitedHome():target.clone().add(new THREE.Vector3(8,10,13).clampLength(0,controls.maxDistance));animateTo(dest,target,1600,()=>{pano.visible=false;mode='model';controls.target.copy(target);controls.enabled=true;controls.update();lastExit=performance.now();ui();if(next)enter(next);});}
 function reset(){loadingSpot=null;notice.hidden=true;if(!ready||transition)return;if(mode==='pano'){leave(true);return;}animateTo(limitedHome(),homeTarget,1100,()=>{controls.target.copy(homeTarget);controls.enabled=true;controls.update();});}
 function zoom(delta){if(!ready||transition)return;if(mode==='pano'){camera.fov=THREE.MathUtils.clamp(camera.fov+delta*5,40,100);camera.updateProjectionMatrix();if(delta>0&&camera.fov>=100){exitPull+=delta;if(exitPull>=3&&!editing)leave();}else exitPull=0;}else{const offset=camera.position.clone().sub(controls.target);offset.multiplyScalar(delta>0?1.17:.85).clampLength(controls.minDistance,controls.maxDistance);camera.position.copy(controls.target).add(offset);controls.update();}}
-$('overview').onclick=()=>mode==='pano'?leave(true):reset();$('home').onclick=reset;$('plus').onclick=()=>zoom(-1);$('minus').onclick=()=>zoom(1);$('fullscreen').onclick=()=>{const p=document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();p?.catch(()=>{});};$('closeMenu').onclick=()=>{$('panel').hidden=true;$('openMenu').hidden=false;if(editing)$('pointEditor').hidden=false;};$('openMenu').onclick=()=>{$('panel').hidden=false;$('openMenu').hidden=true;if(editing&&innerWidth<=650)$('pointEditor').hidden=true;};if(innerWidth<650)$('closeMenu').click();
+$('overview').onclick=()=>mode==='pano'?leave(true):reset();$('home').onclick=reset;$('plus').onclick=()=>zoom(-1);$('minus').onclick=()=>zoom(1);$('closeMenu').onclick=()=>{$('panel').hidden=true;$('openMenu').hidden=false;if(editing)$('pointEditor').hidden=false;};$('openMenu').onclick=()=>{$('panel').hidden=false;$('openMenu').hidden=true;if(editing&&innerWidth<=650)$('pointEditor').hidden=true;};if(innerWidth<650)$('closeMenu').click();
 renderer.domElement.addEventListener('wheel',e=>{if(mode==='pano'){e.preventDefault();zoom(Math.sign(e.deltaY));}},{passive:false});
 const pointers=new Map();let pinch=0,down=null;
 function hitsMarker(e){
@@ -1115,7 +1115,7 @@ function installGuide(){
  const help=document.createElement('button');
  help.id='guideHelp';help.title='Guía automática';help.setAttribute('aria-label','Iniciar guía automática');
  help.innerHTML='<span>?</span><i></i>';
- $('fullscreen').after(help);
+ $('plus').after(help);
  try{help.classList.toggle('seen',!!localStorage.getItem('axion-guide-seen'));}catch{}
  const layer=document.createElement('div');
  layer.id='guideLayer';
@@ -1228,7 +1228,7 @@ function installGuide(){
    setCut(true);target=$('cutHeight');
    await wait(1700,null,t=>{$('cutHeight').value=8-4.8*t;setCut(true);});
    await wait(1800);setCut(false);closeSettings();
-   await explain('Pantalla completa','Tocá este botón para ampliar el visor o volver al tamaño anterior.','fullscreen');
+
    const spot=spots.find(s=>infoPoints.guidePoint(s.id)?.model)||spots.find(s=>infoPoints.guidePoint(s.id))||spots[0];
    if(spot){
     $('openMenu').click();

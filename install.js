@@ -1,5 +1,5 @@
 (()=>{
- const menu=document.querySelector('.bottom');
+ const menu=document.getElementById('panel');
  const standalone=matchMedia('(display-mode: standalone)');
  if(!menu||standalone.matches||navigator.standalone)return;
  const ios=/iPhone|iPad|iPod/.test(navigator.userAgent)||
