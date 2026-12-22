@@ -2,6 +2,8 @@
  const menu=document.querySelector('.bottom');
  const standalone=matchMedia('(display-mode: standalone)');
  if(!menu||standalone.matches||navigator.standalone)return;
+ const ios=/iPhone|iPad|iPod/.test(navigator.userAgent)||
+  (navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
  const button=document.createElement('button');
  button.id='installAxion';
  button.innerHTML='<svg width="19" height="19" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>Instalar';
@@ -33,6 +35,23 @@
  });
  window.addEventListener('appinstalled',finish);
  button.onclick=async()=>{
+  if(ios&&!pending){
+   if(!navigator.share){
+    message('Compartir no está disponible en este navegador.');
+    return;
+   }
+   button.disabled=true;
+   status.hidden=true;
+   try{
+    // Compartir la portada sin parámetros de edición ni fragmentos.
+    await navigator.share({url:new URL('./',location.href).href});
+   }catch(error){
+    if(error.name!=='AbortError')message('No se pudo abrir Compartir.');
+   }finally{
+    button.disabled=false;
+   }
+   return;
+  }
   if(!pending){
    message('El navegador todavía no habilitó la instalación.');
    return;
