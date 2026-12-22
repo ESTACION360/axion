@@ -135,13 +135,15 @@ const clayMaterial=new THREE.ShaderMaterial({
     float pool=1.-smoothstep(.3,6.2,length(d*vec2(1.,.79)));
     float under=1.-smoothstep(5.1,5.9,world.y);
     light+=vec3(.55,.68,.86)*pool*under;
-    float shop=(1.-smoothstep(13.,18.,abs(world.x)))*smoothstep(13.,19.,-world.z);
+    // La fachada está en z=-16.66. Atenuar dentro del salón antes del muro posterior.
+    float front=smoothstep(-23.,-19.,world.z);
+    float shop=(1.-smoothstep(12.,14.7,abs(world.x)))*smoothstep(13.,19.,-world.z)*front;
     light+=vec3(.83,.59,.34)*shop*(1.-smoothstep(4.5,6.4,world.y));
     vec3 door=world-vec3(1.95,2.,-16.55);
     light+=vec3(.68,.36,.14)*(1.-smoothstep(.5,6.,length(door)));
     float rim=abs(max(abs(world.x-.62)-15.55,abs(world.z-.75)-4.93));
     light+=vec3(.48,.035,.38)*(1.-smoothstep(0.,1.3,length(vec2(rim,world.y-6.8))));
-    light+=vec3(.048,.064,.098);
+    light+=vec3(.048,.064,.098)*front;
    }
    nocturnal=color*light*tone;
   }
@@ -235,7 +237,22 @@ environmentLight.oninput=()=>previewEnvironment(environmentLight.value);
 environmentLight.onchange=saveEnvironment;
 $('environmentReset').onclick=()=>{previewEnvironment(60);saveEnvironment();};
 
+// Solo la envolvente arquitectónica y sus remates siguen el plano de corte.
+// El resto conserva su geometría, sombra y aristas a cualquier altura.
+const fixedMaterial=painted(0);
 const stationParts=new WeakSet();
+const sectionNames=new Set([
+ 'Box004','Box010','Box013','Box014','Box016','Box041','Box2954','Box3038',
+ 'Line005','Line005.001','Line005001','Line011','Line013','Line014','Line015',
+ 'Line016','Line017','Line018','Line020','Line025','Line026','Line027','Line032',
+ 'Object','Box2998','Interior_10','Interior_11','Line038','Line039',
+ // Cubiertas y cartelería solidaria, para evitar piezas flotando al abrir la vista.
+ 'Box003','Box018','Box3034','Shape1','Cylinder018','Cylinder019'
+]);
+function followsCut(mesh){
+ return sectionNames.has(mesh.userData.name)||sectionNames.has(mesh.name)||/^(NEON|AleroGlow_|Techo|Muro|Columna|Vidrio)/i.test(mesh.name)
+  ||/^Line0(40|6[013-9]|7[0-7])$/.test(mesh.name)||mesh.userData.signHousing;
+}
 const cutPlane=new THREE.Plane(new THREE.Vector3(0,-1,0),10000);
 renderer.localClippingEnabled=true;
 const cutPanel=document.createElement('section');
@@ -271,7 +288,7 @@ function setCut(on){
  $('cutValue').textContent='+'+height.toFixed(2).replace('.',',')+' m';
  $('cutHeight').setAttribute('aria-valuetext',$('cutValue').textContent);
  cutPlane.constant=on?height:10000;
- clayMaterial.uniforms.cutHeight.value=floorMaterial.uniforms.cutHeight.value=cutPlane.constant;
+ clayMaterial.uniforms.cutHeight.value=cutPlane.constant;
  cancelAnimationFrame(sectionFrame);
  if(fillSection){
   if(on)sectionFrame=requestAnimationFrame(()=>fillSection(height));
@@ -456,18 +473,18 @@ function illuminateSign(mesh,whiteLetters=false){
  }
 }
 let architecture=[];
-function addStationEdges(root,meshes){
+function addStationEdges(root,meshes,cut=true){
  // Una tanda por cubierta y otra para las piezas fijas.
  const batches=new Map(),matrix=new THREE.Matrix4(),a=new THREE.Vector3(),b=new THREE.Vector3();
  const ink=new THREE.LineBasicMaterial({color:0x657568,transparent:true,opacity:.28,
-  depthWrite:false,clippingPlanes:[cutPlane]});
+  depthWrite:false,clippingPlanes:cut?[cutPlane]:null});
  // Evita que la propia cara interrumpa el trazo al compartir profundidad.
  ink.onBeforeCompile=shader=>{
   shader.vertexShader=shader.vertexShader.replace('#include <project_vertex>',
    '#include <project_vertex>\n gl_Position.z -= 0.000012;');
  };
  for(const mesh of meshes){
-  if(mesh.material!==clayMaterial&&mesh.material!==floorMaterial)continue;
+  if(mesh.material!==clayMaterial&&mesh.material!==fixedMaterial&&mesh.material!==floorMaterial)continue;
   let parent=mesh;
   while(parent!==root&&!modelLayers.some(layer=>layer.group===parent)&&parent.name.trim().toLowerCase()!=='techo')parent=parent.parent;
   if(!batches.has(parent))batches.set(parent,[]);
@@ -508,6 +525,7 @@ function prepareRoundSigns(root){
   // The square FBX helper covers the original round housing on the -X side.
   box.removeFromParent();
   const housing=new THREE.Mesh(new THREE.CylinderGeometry(radius,radius,bounds.min.x-front+.015,64),clayMaterial);
+  housing.userData.signHousing=true;
   housing.rotation.z=Math.PI/2;
   housing.position.copy(center);housing.position.x=(bounds.min.x+front+.015)/2;
   root.add(housing);
@@ -607,7 +625,11 @@ function applyMaquetteStyle(root){
   for(const mesh of meshes)if(pattern.test(mesh.name))group.attach(mesh);
   input.disabled=!group.children.length;
  }
- for(const o of meshes)if(o.material===clayMaterial||o.material===floorMaterial)stationParts.add(o);
+ for(const o of meshes){
+  if(o.material!==clayMaterial)continue;
+  if(followsCut(o))stationParts.add(o);
+  else o.material=fixedMaterial;
+ }
  architecture=meshes;
  bakeSun(root,meshes);
  if(mobile)root.traverse(o=>{if(o.matrixAutoUpdate){o.updateMatrix();o.matrixAutoUpdate=false;}});
@@ -621,11 +643,12 @@ function applyMaquetteStyle(root){
   }
  }
  for(const mesh of meshes)if(/^neon(?:[ _.\-]*\d+)?$/i.test(mesh.name))illuminateSign(mesh);
- addStationEdges(root,meshes.filter(m=>m.name!=='Box2998'&&m.name!=='Object'));
+ addStationEdges(root,meshes.filter(m=>stationParts.has(m)&&m.name!=='Box2998'&&m.name!=='Object'));
+ addStationEdges(root,meshes.filter(m=>!stationParts.has(m)),false);
  const letters=meshes.find(m=>m.name==='Shape1');
  if(letters)illuminateSign(letters,true);
  lightRoundSigns(root,signs);
- circulation=installRoutes(root,layerPanel,cutPlane);
+ circulation=installRoutes(root,layerPanel,new THREE.Plane(new THREE.Vector3(0,-1,0),10000));
  fillSection=createSection(root,meshes.filter(o=>stationParts.has(o)&&
   (o.material===clayMaterial||o.material===floorMaterial)&&!['Box010','Box3038','Box2998','Object'].includes(o.name)));
  // El frente es una lámina y la ventana lateral tiene dos caras separadas.
