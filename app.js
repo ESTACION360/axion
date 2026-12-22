@@ -649,14 +649,16 @@ function applyMaquetteStyle(root){
  if(letters)illuminateSign(letters,true);
  lightRoundSigns(root,signs);
  circulation=installRoutes(root,layerPanel,new THREE.Plane(new THREE.Vector3(0,-1,0),10000));
+ // Line061 es el paño curvo del alero. Los arcos quedan opacos.
+ const glazing=new Map([['Box010',.38],['Box3038',.21],['Line061',.32]]);
  fillSection=createSection(root,meshes.filter(o=>stationParts.has(o)&&
-  (o.material===clayMaterial||o.material===floorMaterial)&&!['Box010','Box3038','Box2998','Object'].includes(o.name)));
+  (o.material===clayMaterial||o.material===floorMaterial)&&!glazing.has(o.name)&&!['Box2998','Object'].includes(o.name)));
  // El frente es una lámina y la ventana lateral tiene dos caras separadas.
  // Componer después de las aristas y antes del entorno que se desvanece.
  for(const mesh of meshes){
-  if(mesh.name!=='Box010'&&mesh.name!=='Box3038')continue;
+  if(!glazing.has(mesh.name))continue;
   mesh.material=new THREE.MeshBasicMaterial({
-   color:0xd5e5e3,transparent:true,opacity:mesh.name==='Box010'?.38:.21,
+   color:mesh.name==='Line061'?0xa8cecf:0xd5e5e3,transparent:true,opacity:glazing.get(mesh.name),
    side:THREE.DoubleSide,depthWrite:false,clippingPlanes:[cutPlane]
   });
   mesh.material.forceSinglePass=true;
