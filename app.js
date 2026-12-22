@@ -410,9 +410,58 @@ function addStationEdges(root,meshes){
   parent.add(lines);
  }
 }
+function prepareRoundSigns(root){
+ const signs=[];
+ for(const [boxName,cylinderName] of [['Box2955','Cylinder018'],['Box3035','Cylinder019']]){
+  const box=root.getObjectByName(boxName),body=root.getObjectByName(cylinderName);
+  if(!box?.isMesh||!body?.isMesh)continue;
+  const bounds=new THREE.Box3().setFromObject(body,true);
+  const center=bounds.getCenter(new THREE.Vector3()),radius=(bounds.max.y-bounds.min.y)/2;
+  const front=new THREE.Box3().setFromObject(box,true).min.x;
+  // The square FBX helper covers the original round housing on the -X side.
+  box.removeFromParent();
+  const housing=new THREE.Mesh(new THREE.CylinderGeometry(radius,radius,bounds.min.x-front+.015,64),clayMaterial);
+  housing.rotation.z=Math.PI/2;
+  housing.position.copy(center);housing.position.x=(bounds.min.x+front+.015)/2;
+  root.add(housing);
+  signs.push({front,center,radius});
+ }
+ root.updateMatrixWorld(true);
+ return signs;
+}
+function lightRoundSigns(root,signs){
+ if(!signs.length)return;
+ const texture=new THREE.TextureLoader().load('./axion-logo.png');
+ texture.offset.set(.004/1.035,.0245/1.084);texture.repeat.set(1/1.035,1/1.084);
+ texture.colorSpace=THREE.SRGBColorSpace;
+ texture.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
+ const face=new THREE.MeshBasicMaterial({map:texture,clippingPlanes:[cutPlane],color:new THREE.Color(1.65,1.23,1.62)});
+ const rim=new THREE.MeshBasicMaterial({color:0xffc5f8,clippingPlanes:[cutPlane]});
+ const canvas=document.createElement('canvas');canvas.width=canvas.height=256;
+ const ctx=canvas.getContext('2d'),gradient=ctx.createRadialGradient(128,128,0,128,128,128);
+ for(const [r,alpha] of [[0,0],[.65,0],[.71,.55],[.76,.26],[.88,.06],[1,0]])gradient.addColorStop(r,'rgba(255,90,232,'+alpha+')');
+ ctx.fillStyle=gradient;ctx.fillRect(0,0,256,256);
+ const glowMap=new THREE.CanvasTexture(canvas);glowMap.colorSpace=THREE.SRGBColorSpace;
+ const glow=new THREE.MeshBasicMaterial({map:glowMap,transparent:true,depthWrite:false,clippingPlanes:[cutPlane]});
+ for(const {front,center,radius} of signs){
+  const badge=new THREE.Group();badge.position.copy(center);badge.position.x=front-.004;
+  badge.rotation.y=-Math.PI/2;badge.scale.setScalar(radius);
+  const dome=new THREE.SphereGeometry(.97,64,16,0,Math.PI*2,0,Math.PI/2);
+  dome.rotateX(Math.PI/2);dome.scale(1,1,.19);
+  const {position,uv}=dome.attributes;
+  for(let i=0;i<position.count;i++)uv.setXY(i,.5+position.getX(i)/1.94,.5+position.getY(i)/1.94);
+  const halo=new THREE.Mesh(new THREE.PlaneGeometry(2.8,2.8),glow);
+  halo.position.z=.035;halo.renderOrder=-2.5;
+  badge.add(new THREE.Mesh(dome,face),new THREE.Mesh(new THREE.TorusGeometry(.974,.027,8,64),rim),halo);
+  badge.children.forEach(o=>o.raycast=()=>{});
+  root.add(badge);
+ }
+}
+
 function applyMaquetteStyle(root){
  setCut(false);
  root.updateMatrixWorld(true);
+ const signs=prepareRoundSigns(root);
  const meshes=[];root.traverse(o=>{if(o.isMesh)meshes.push(o);});
  for(const o of meshes){
   let part=o;
@@ -441,6 +490,7 @@ function applyMaquetteStyle(root){
  }
  for(const mesh of meshes)if(/^neon(?:[ _.\-]*\d+)?$/i.test(mesh.name))illuminateSign(mesh);
  addStationEdges(root,meshes);
+ lightRoundSigns(root,signs);
  circulation=installRoutes(root,layerPanel,cutPlane);
  fillSection=createSection(root,meshes.filter(o=>stationParts.has(o)&&
   (o.material===clayMaterial||o.material===floorMaterial)&&!['Box010','Box3038'].includes(o.name)));
