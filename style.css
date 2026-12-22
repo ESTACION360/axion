@@ -205,8 +205,17 @@ body.night{color-scheme:dark;background:#10192c;color:#f1f4fc}
 
 #panel:not(:has(#installAxion:not([hidden]))) .panelNote,.guiding #panel .panelNote{display:none}
 
-/* Vidrio compartido por los paneles de recorrido y ajustes. */
-.bottom #toolbarActions,body #panel{
+/* El fondo independiente permite que Ajustes siga desenfocando la maqueta. */
+body .bottom,body.night .bottom{background:transparent;box-shadow:none}
+.bottom::before{
+ content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;pointer-events:none;
+}
+.bottom>button:not(:hover),#settingsToggle[aria-expanded="false"]:not(:hover){background:transparent}
+@media(prefers-reduced-motion:no-preference){
+ body.changingTheme .bottom::before{transition:background-color 1.6s ease-in-out,box-shadow 1.6s ease-in-out}
+}
+
+.bottom #toolbarActions,body #panel,.bottom::before{
  background:rgba(255,255,255,.55);
  border-color:#ffffffb3;
  box-shadow:0 8px 30px #14203922,inset 0 0 0 1px #ffffff55;
@@ -216,12 +225,12 @@ body.night{color-scheme:dark;background:#10192c;color:#f1f4fc}
 #toolbarActions #cutToggle{background:transparent}
 body:not(.night) #panel :is(.panelNote,small,.sectionTitle,.sectionTitle span,#closeMenu){color:#414955}
 body:not(.night) #panel .panoCard{background:#ffffffc9}
-.night .bottom #toolbarActions,body.night #panel{background:rgba(16,25,44,.62);border-color:#ffffff38;box-shadow:0 8px 30px #03071444,inset 0 0 0 1px #ffffff29}
+.night .bottom #toolbarActions,body.night #panel,body.night .bottom::before{background:rgba(16,25,44,.62);border-color:#ffffff38;box-shadow:0 8px 30px #03071444,inset 0 0 0 1px #ffffff29}
 body.night #panel :is(.panelNote,small,.sectionTitle,.sectionTitle span,#closeMenu){color:#e3eafa}
 body.night #panel .panoCard{background:#253149cf}
 @media(prefers-reduced-transparency:reduce){
- .bottom #toolbarActions,body #panel{background:white}
- .night .bottom #toolbarActions,body.night #panel{background:#161f32}
+ .bottom #toolbarActions,body #panel,.bottom::before{background:white}
+ .night .bottom #toolbarActions,body.night #panel,body.night .bottom::before{background:#161f32}
 }
 
 @media (prefers-reduced-motion:no-preference){

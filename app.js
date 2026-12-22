@@ -18,7 +18,7 @@ const logo=document.querySelector('.loadingLogo img');
 const minimumLogoTime=logo.decode().catch(()=>{}).then(()=>new Promise(resolve=>{
  requestAnimationFrame(()=>setTimeout(resolve,5000));
 }));
-const $=id=>document.getElementById(id), scene=new THREE.Scene();scene.background=new THREE.Color('#efefed');
+const $=id=>document.getElementById(id), scene=new THREE.Scene();scene.background=new THREE.Color('#cfe9fa');
 const mobile=matchMedia('(pointer:coarse)').matches||innerWidth<700;
 const renderer=new THREE.WebGLRenderer({antialias:true});
 function resolution(){
