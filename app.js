@@ -30,6 +30,13 @@ const camera=new THREE.PerspectiveCamera(48,innerWidth/innerHeight,.08,2000), co
 const sun=new THREE.Vector3(-.46,1,.36).normalize();
 const solarMatrix=new THREE.Matrix4();
 const night={value:0};
+let lettering,letterHalo;
+function syncLettering(){
+ if(!lettering)return;
+ lettering.visible=letterHalo.visible=night.value>0;
+ lettering.material.opacity=night.value;
+ letterHalo.material.opacity=.62*night.value;
+}
 const nightButton=document.createElement('button');
 nightButton.id='nightMode';
 nightButton.setAttribute('aria-label','Modo noche');
@@ -40,6 +47,7 @@ function updateNight(now){
  if(!nightFade)return;
  const t=THREE.MathUtils.smoothstep(now-nightFade.start,0,nightFade.duration);
  night.value=THREE.MathUtils.lerp(nightFade.from,nightTarget,t);
+ syncLettering();
  scene.background.lerpColors(daySky,nightSky,night.value);
  movingUntil=Math.max(movingUntil,now+80);
  if(t===1){nightFade=null;document.body.classList.remove('changingTheme');}
@@ -53,6 +61,7 @@ function setNight(enabled,animate=false){
   nightFade=null;
   document.body.classList.remove('changingTheme');
   night.value=nightTarget;
+  syncLettering();
   scene.background.copy(enabled?nightSky:daySky);
  }
  document.body.classList.toggle('night',enabled);
@@ -396,8 +405,8 @@ function updateVisibility(now){
 const neonColor=0xff76ff;
 const neonMaterial=new THREE.MeshBasicMaterial({color:neonColor,side:THREE.DoubleSide});
 neonMaterial.clippingPlanes=[cutPlane];
-function illuminateSign(mesh){
- mesh.material=neonMaterial;
+function illuminateSign(mesh,whiteLetters=false){
+ if(!whiteLetters)mesh.material=neonMaterial;
  // Ambos carteles tienen su frente en el plano local XZ.
  const geometry=mesh.geometry, pos=geometry.attributes.position;
  geometry.computeBoundingBox();
@@ -433,6 +442,18 @@ function illuminateSign(mesh){
  halo.position.set(box.min.x+(canvas.width/2-pad)/scale,box.max.y+.001,box.min.z+(canvas.height/2-pad)/scale);
  halo.raycast=()=>{};
  mesh.add(halo);
+ if(whiteLetters){
+  // Conservar el sombreado diurno de Shape1 bajo la emisión blanca.
+  letterHalo=halo;
+  halo.material.color.set(0xffffff);
+  lettering=new THREE.Mesh(geometry,new THREE.MeshBasicMaterial({
+   color:0xffffff,transparent:true,depthWrite:false,clippingPlanes:[cutPlane],
+   polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1
+  }));
+  lettering.raycast=()=>{};
+  mesh.add(lettering);
+  syncLettering();
+ }
 }
 let architecture=[];
 function addStationEdges(root,meshes){
@@ -601,6 +622,8 @@ function applyMaquetteStyle(root){
  }
  for(const mesh of meshes)if(/^neon(?:[ _.\-]*\d+)?$/i.test(mesh.name))illuminateSign(mesh);
  addStationEdges(root,meshes.filter(m=>m.name!=='Box2998'&&m.name!=='Object'));
+ const letters=meshes.find(m=>m.name==='Shape1');
+ if(letters)illuminateSign(letters,true);
  lightRoundSigns(root,signs);
  circulation=installRoutes(root,layerPanel,cutPlane);
  fillSection=createSection(root,meshes.filter(o=>stationParts.has(o)&&
