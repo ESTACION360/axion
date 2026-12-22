@@ -458,6 +458,51 @@ function lightRoundSigns(root,signs){
  }
 }
 
+let moveEntrance;
+function installEntrance(root,meshes,glass){
+ const frame=meshes.find(m=>m.name==='Box2998');
+ const panes=meshes.find(m=>m.name==='Object'&&Math.abs(m.position.x-1.95)<.01);
+ if(!frame||!panes||!glass)return;
+ // El FBX agrupa las dos hojas por material. Separarlas por la junta central.
+ const hinges=[];
+ for(const side of [-1,1]){
+  const hinge=new THREE.Group();
+  hinge.position.set(1.95+side*.96,0,-16.65);
+  root.add(hinge);
+  hinges.push(hinge);
+  for(const source of [panes,frame]){
+   const g=source.geometry, pos=g.attributes.position, indices=[];
+   const vertex=i=>g.index?g.index.getX(i):i;
+   const transform=new THREE.Matrix4().makeTranslation(-hinge.position.x,0,-hinge.position.z).multiply(source.matrix);
+   const center=new THREE.Vector3();
+   for(let i=0;i<(g.index?.count??pos.count);i+=3){
+    const a=vertex(i),b=vertex(i+1),c=vertex(i+2);
+    center.set((pos.getX(a)+pos.getX(b)+pos.getX(c))/3,0,0).applyMatrix4(source.matrix);
+    if((center.x<1.95?-1:1)===side)indices.push(a,b,c);
+   }
+   const geometry=g.clone().applyMatrix4(transform);
+   geometry.setIndex(indices);
+   const part=new THREE.Mesh(geometry,source===panes?glass:clayMaterial);
+   if(source===panes)part.renderOrder=-2.5;
+   hinge.add(part);
+   if(source===frame){
+    hinge.updateMatrixWorld(true);
+    addStationEdges(hinge,[part]);
+   }
+  }
+ }
+ frame.removeFromParent();
+ panes.removeFromParent();
+ const start=performance.now();
+ return now=>{
+  const t=((now-start)/1000+12)%22;
+  const angle=1.28*(THREE.MathUtils.smoothstep(t,0,1.5)-THREE.MathUtils.smoothstep(t,4,5.8));
+  hinges[0].rotation.y=-angle;
+  hinges[1].rotation.y=angle;
+  if(angle>0)movingUntil=Math.max(movingUntil,now+150);
+ };
+}
+
 function applyMaquetteStyle(root){
  setCut(false);
  root.updateMatrixWorld(true);
@@ -489,11 +534,11 @@ function applyMaquetteStyle(root){
   }
  }
  for(const mesh of meshes)if(/^neon(?:[ _.\-]*\d+)?$/i.test(mesh.name))illuminateSign(mesh);
- addStationEdges(root,meshes);
+ addStationEdges(root,meshes.filter(m=>m.name!=='Box2998'&&m.name!=='Object'));
  lightRoundSigns(root,signs);
  circulation=installRoutes(root,layerPanel,cutPlane);
  fillSection=createSection(root,meshes.filter(o=>stationParts.has(o)&&
-  (o.material===clayMaterial||o.material===floorMaterial)&&!['Box010','Box3038'].includes(o.name)));
+  (o.material===clayMaterial||o.material===floorMaterial)&&!['Box010','Box3038','Box2998','Object'].includes(o.name)));
  // El frente es una lámina y la ventana lateral tiene dos caras separadas.
  // Componer después de las aristas y antes del entorno que se desvanece.
  for(const mesh of meshes){
@@ -505,6 +550,7 @@ function applyMaquetteStyle(root){
   mesh.material.forceSinglePass=true;
   mesh.renderOrder=-2.5;
  }
+ moveEntrance=installEntrance(root,meshes,root.getObjectByName('Box010')?.material);
 }
 
 const spots=[];
@@ -851,7 +897,7 @@ lastFrame=now;if(transition?.fadeTarget){const t=Math.min((now-transition.start)
   model.visible=false;pano.visible=true;pano.material.opacity=1;
   camera.position.copy(panoPos);restoreView(activeSpot);
  }
-}if(t===1){const cb=transition.done;transition=null;if(pano)pano.material.opacity=1;cb();}}else if(mode==='pano'){camera.rotation.set(pitch,yaw,0,'YXZ');}else if(mode==='model'){controls.update();constrainMap();if(!document.body.classList.contains("guiding")&&spots.length&&!loadingSpot&&!editing&&now-lastExit>2000&&camera.position.distanceToSquared(limitedHome())>0.0001){const nearest=spots.reduce((a,b)=>camera.position.distanceTo(a.pos)<camera.position.distanceTo(b.pos)?a:b);if(camera.position.distanceTo(nearest.pos)<4)enter(nearest.id);}}if(!drawMobile(now))return;for(const spot of spots)spot.ring.scale.setScalar(1+Math.sin(now*.002)*.06);decorativeTraffic?.update(now,mode==='model'&&!editing);updateVisibility(now);circulation?.update(now);renderer.render(scene,camera);infoPoints.update();panoramaLinks.update();});
+}if(t===1){const cb=transition.done;transition=null;if(pano)pano.material.opacity=1;cb();}}else if(mode==='pano'){camera.rotation.set(pitch,yaw,0,'YXZ');}else if(mode==='model'){controls.update();constrainMap();if(!document.body.classList.contains("guiding")&&spots.length&&!loadingSpot&&!editing&&now-lastExit>2000&&camera.position.distanceToSquared(limitedHome())>0.0001){const nearest=spots.reduce((a,b)=>camera.position.distanceTo(a.pos)<camera.position.distanceTo(b.pos)?a:b);if(camera.position.distanceTo(nearest.pos)<4)enter(nearest.id);}}if(mode==='model')moveEntrance?.(now);if(!drawMobile(now))return;for(const spot of spots)spot.ring.scale.setScalar(1+Math.sin(now*.002)*.06);decorativeTraffic?.update(now,mode==='model'&&!editing);updateVisibility(now);circulation?.update(now);renderer.render(scene,camera);infoPoints.update();panoramaLinks.update();});
 
 
 
