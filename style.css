@@ -121,7 +121,7 @@ body.editing .infoHotspot{cursor:grab;touch-action:none;user-select:none}body.ed
 .bottom #settingsControl{position:static}
 .bottom #toolbarActions{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(100% + 14px)}
 
-#promotions{display:flex;align-items:center;gap:9px;margin-top:8px;background:#ff76ff;color:#392038;font-weight:600}
+#promotions{display:flex;align-items:center;gap:9px;margin-top:20px;background:#ff76ff;color:#392038;font-weight:600}
 #promotions:hover{background:#ff9aff}
 
 
