@@ -536,7 +536,7 @@ function prepareRoundSigns(root){
 }
 function lightRoundSigns(root,signs){
  if(!signs.length)return;
- const texture=new THREE.TextureLoader().load('./axion-logo.png');
+ const texture=new THREE.TextureLoader().load('./axion-logo.png?v=2a1f1cc7018f66ca');
  texture.offset.set(.004/1.035,.0245/1.084);texture.repeat.set(1/1.035,1/1.084);
  texture.colorSpace=THREE.SRGBColorSpace;
  texture.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
@@ -866,7 +866,7 @@ notice.setAttribute('role','status');
 notice.style.cssText='position:fixed;top:12%;left:50%;transform:translateX(-50%);background:#242a30;color:white;padding:10px 16px;border-radius:12px;z-index:8;pointer-events:none';
 notice.hidden=true;document.body.append(notice);
 let loadingSpot=null,noticeTimer;
-function sourceFor(spot){return spot.source+(mobile?'.mobile.webp':'')}
+function sourceFor(spot){return mobile&&spot.mobile?spot.mobile:spot.source}
 async function loadSpot(spot){
  if(spot.texture)return;
  if(!spot.loading){
@@ -969,7 +969,7 @@ async function cachedModel(url){
 async function loadStation(url,progress){
  if(mobile&&url==='./model.glb?v='+mobileVersion){
   try{
-   const path='./mobile.glb?v='+mobileVersion+'-ductos2';
+   const path="./mobile.glb?v=37b78997c39a1341";
    const bytes=await cachedModel(path).catch(async()=>{const res=await fetch(path);if(!res.ok)throw Error();return res.arrayBuffer()});
    return await new GLTFLoader().parseAsync(bytes,'./');
   }catch{/* Volver al modelo completo si la variante móvil no está disponible. */}
@@ -1092,7 +1092,7 @@ function setupPromotions(){
   if(request)return;
   const current=request=new AbortController();
   try{
-   const response=await fetch('./promociones.json',{cache:'no-store',signal:current.signal});
+   const response=await fetch('./promociones.json?v=24ed5ce87da58d0d',{cache:'no-store',signal:current.signal});
    if(!response.ok)throw Error();
    const list=await response.json();
    if(!dialog.open||request!==current)return;
@@ -1212,7 +1212,7 @@ function installGuide(){
   if(target?.closest('#panel'))target.scrollIntoView({block:'nearest'});
   el('guideTitle').textContent=title;el('guideText').textContent=text;
   voice.pause();
-  voice.src='./guia/'+voiceId(title+' '+text)+'.wav';
+  voice.src={"10c49524":"./guia/10c49524.wav?v=714aeb5d51a38d11","1ad6390f":"./guia/1ad6390f.wav?v=48371ef82c1e1d5b","1c36b373":"./guia/1c36b373.wav?v=ab81e82a5d97b6e1","1da3fd31":"./guia/1da3fd31.wav?v=139e13de719a689e","214de11":"./guia/214de11.wav?v=83dd863c234d7458","2b26188f":"./guia/2b26188f.wav?v=d951d438e205a8db","3b4affae":"./guia/3b4affae.wav?v=ecb5f0f23ae84d0d","5a7ace6":"./guia/5a7ace6.wav?v=43b1a9be4c04034d","5b0d18dc":"./guia/5b0d18dc.wav?v=4074bbe8e0544378","6b308cfa":"./guia/6b308cfa.wav?v=e733b18e2e02c985","72788c47":"./guia/72788c47.wav?v=5b0fee04b784db7f","781f6aae":"./guia/781f6aae.wav?v=3a6c4631c731d80a","87ab7253":"./guia/87ab7253.wav?v=06db96fa6601ff31","a77e28c1":"./guia/a77e28c1.wav?v=9b69c9fed9c17a4a","b29200d8":"./guia/b29200d8.wav?v=542ee7250a9a8c3a","becc669a":"./guia/becc669a.wav?v=89d2fecfbc5a815c","bed1e4d7":"./guia/bed1e4d7.wav?v=5bd52bac898f87d8","d0bafe55":"./guia/d0bafe55.wav?v=416d3532771ac04b","dac0510":"./guia/dac0510.wav?v=f161a7d471895c2e","dfc90068":"./guia/dfc90068.wav?v=f9f97086ac1f05b6","f6081033":"./guia/f6081033.wav?v=0e47771825be5eaf","fdaeccca":"./guia/fdaeccca.wav?v=d99a37eedf928a7d"}[voiceId(title+' '+text)];
   speaking=true;
   playVoice();
   // Lectura a 150 palabras por minuto y dos segundos para ubicar el control.
