@@ -326,7 +326,21 @@ body.drawing :is(header,#openMenu,#panel,.tourSignature,.bottom){opacity:0;point
 #measurePanel button:enabled:not([aria-pressed=true]):hover{background:#84889820}
 #measurePanel button[aria-pressed=true]{color:white;background:#b00063}
 #measurePanel #measureClose{font-size:22px;font-weight:400}
-.measureReading{padding:5px 9px 1px;min-height:29px;line-height:1.35}
+.measureFooter{display:flex;align-items:center;gap:8px;padding:3px 2px 0 7px}
+.measureReading,#measureCutControls{flex:1;min-width:0;display:flex;align-items:center;gap:8px}
+.measureReading{line-height:1.25}
+#measurePanel #measureCut{
+ display:flex;align-items:center;justify-content:center;gap:5px;padding:0 7px;
+ min-height:32px;font-size:12px;font-variant-numeric:tabular-nums;background:#80889e1c
+}
+#measurePanel #measureCut.cutActive{color:#a7005e;background:#b0006312}
+.night #measurePanel #measureCut.cutActive{color:#fface4;background:#f685dc21}
+#measureCut[aria-expanded=true] svg:last-child{transform:rotate(180deg)}
+#measurePanel #measureCutSwitch{min-width:34px;min-height:32px;padding:0}
+#measureCutSwitch::before{content:"";width:30px;height:18px;border-radius:12px;background:radial-gradient(circle at 9px 9px,white 6px,transparent 7px),#8994a2}
+#measureCutSwitch[aria-checked=true]::before{background:radial-gradient(circle at 21px 9px,white 6px,transparent 7px),#b00063}
+#measureCutHeight{flex:1;min-width:0;height:32px;margin:0;accent-color:#b00063;touch-action:none;cursor:pointer}
+.night #measureCutHeight{accent-color:#f685dc}
 .measureReading strong{font-size:18px;font-variant-numeric:tabular-nums;color:#a7005e;white-space:nowrap}
 .night .measureReading strong{color:#ff9de7}
 body:has(#settingsToggle[aria-expanded=true]) #measurePanel{visibility:hidden}
@@ -335,6 +349,8 @@ body:has(#settingsToggle[aria-expanded=true]) #measurePanel{visibility:hidden}
  body:has(#panel:not([hidden])) #measurePanel{visibility:hidden}
 }
 @media(max-width:360px){
+ .measureFooter{gap:4px;padding-inline:3px}
+ .measureReading strong{font-size:16px}
  #measurePanel button{padding-inline:5px;min-width:31px;font-size:12px}
  #measurePanel{padding:6px;font-size:12px}
 }

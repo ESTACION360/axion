@@ -85,7 +85,7 @@ function makeProjection(canvas,bounds,mode){
  }};
 }
 
-export function createMeasure({camera:perspective,canvas,getModel,getBounds,canStart,onChange,onProjection}){
+export function createMeasure({camera:perspective,canvas,getModel,getBounds,canStart,onChange,onProjection,cutHeight,setCut}){
  const toggle=document.createElement('button');
  toggle.id='measureToggle';
  toggle.hidden=true;
@@ -115,11 +115,56 @@ export function createMeasure({camera:perspective,canvas,getModel,getBounds,canS
    <select aria-label="Orientación de la vista"><option value="front">Frente</option><option value="side">Lateral</option></select>
    <output aria-label="Dimensiones del último tramo"></output>
   </div>
-  <div class="measureReading" role="status"><span></span><strong></strong></div>`;
+  <div class="measureFooter">
+   <div class="measureReading" role="status"><span></span><strong></strong></div>
+   <div id="measureCutControls" hidden>
+    <button id="measureCutSwitch" role="switch" aria-checked="false" aria-label="Corte de la maqueta" title="Activar o desactivar corte"></button>
+   </div>
+   <button id="measureCut" aria-controls="measureCutControls" aria-expanded="false" title="Altura de corte">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m2 12 10-5 10 5-10 5zM2 16l10 5 10-5M12 3v8"/></svg>
+    <span>Corte</span>
+    <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m2 8 4-4 4 4"/></svg>
+   </button>
+  </div>`;
  document.querySelector('.bottom').before(panel);
  const [flat,elevation,space,undo,clear,close]=panel.querySelectorAll('button');
  const details=panel.querySelector('.measureElevation'),orientation=details.querySelector('select'),dimensions=details.querySelector('output');
- const hint=panel.querySelector('span'),total=panel.querySelector('strong');
+ const reading=panel.querySelector('.measureReading'),hint=reading.querySelector('span'),total=reading.querySelector('strong');
+ const cutButton=panel.querySelector('#measureCut'),cutControls=panel.querySelector('#measureCutControls');
+ const cutSwitch=panel.querySelector('#measureCutSwitch'),cutLabel=cutButton.querySelector('span');
+ const slider=cutHeight.cloneNode();
+ slider.id='measureCutHeight';
+ cutControls.append(slider);
+ function syncCut(on,height){
+  slider.value=height;
+  slider.setAttribute('aria-valuetext',format(height));
+  cutSwitch.setAttribute('aria-checked',String(on));
+  cutButton.classList.toggle('cutActive',on);
+  cutButton.setAttribute('aria-label','Altura de corte, '+(on?format(height):'desactivada'));
+  cutLabel.textContent=on||!cutControls.hidden?format(height):'Corte';
+ }
+ function expandCut(open){
+  reading.hidden=open;
+  cutControls.hidden=!open;
+  cutButton.setAttribute('aria-expanded',String(open));
+  syncCut(cutSwitch.getAttribute('aria-checked')==='true',cutHeight.valueAsNumber);
+ }
+ function closeCut(){
+  if(cutControls.hidden)return false;
+  const restoreFocus=cutControls.contains(document.activeElement);
+  expandCut(false);
+  if(restoreFocus)cutButton.focus({preventScroll:true});
+  return true;
+ }
+ cutButton.onclick=event=>{
+  expandCut(cutControls.hidden);
+  if(!event.detail&&!cutControls.hidden)cutSwitch.focus({preventScroll:true});
+ };
+ cutSwitch.onclick=()=>setCut(cutSwitch.getAttribute('aria-checked')!=='true');
+ slider.oninput=()=>{cutHeight.value=slider.value;setCut(true);};
+ document.addEventListener('pointerdown',e=>{
+  if(!cutControls.hidden&&!e.target.closest('.measureFooter'))closeCut();
+ });
  const overlay=svg('svg',{id:'measureOverlay','aria-hidden':'true'},canvas.parentElement);
  const ink=svg('path',{class:'measureBorder'},overlay);
  const stroke=svg('path',{class:'measureStroke'},overlay);
@@ -159,8 +204,8 @@ export function createMeasure({camera:perspective,canvas,getModel,getBounds,canS
    const length=Math.abs(mode==='front'?a.x-b.x:a.z-b.z);
    dimensions.textContent='Largo '+format(length)+' · Alto '+format(Math.abs(a.y-b.y));
   }else dimensions.textContent=profile?'Medí el largo y la altura':'';
-  hint.textContent=count<0?'Tocá el primer punto'+(mode==='plan'?' · Sin contar la altura':''):
-   count===0?'Tocá otro punto para medir':count===1?'1 tramo · Total':count+' tramos · Total';
+  hint.textContent=count<0?'Tocá el primer punto':
+   count===0?'Tocá otro punto':count===1?'Total':count+' tramos';
   draw();
  }
  function remove(n){
@@ -169,6 +214,7 @@ export function createMeasure({camera:perspective,canvas,getModel,getBounds,canS
  }
  function stop(){
   if(panel.hidden)return;
+  closeCut();
   select('3d');
   remove(0);
   panel.hidden=true;
@@ -255,7 +301,7 @@ export function createMeasure({camera:perspective,canvas,getModel,getBounds,canS
   }
   ink.setAttribute('d',path);stroke.setAttribute('d',path);
  }
- return {get active(){return !panel.hidden;},get projection(){return projection;},add,draw,stop,
+ return {get active(){return !panel.hidden;},get projection(){return projection;},add,draw,stop,syncCut,closeCut,
   available(enabled){toggle.hidden=!enabled;if(!enabled)stop();}
  };
 }

@@ -301,6 +301,7 @@ function setCut(on){
  $('cutToggle').setAttribute('aria-pressed',String(on));
  $('cutValue').textContent='+'+height.toFixed(2).replace('.',',')+' m';
  $('cutHeight').setAttribute('aria-valuetext',$('cutValue').textContent);
+ measure.syncCut(on,height);
  cutPlane.constant=on?height:10000;
  clayMaterial.uniforms.cutHeight.value=cutPlane.constant;
  cancelAnimationFrame(sectionFrame);
@@ -904,6 +905,7 @@ function measurementBounds(){
 const hiddenForMeasure=[];
 const measure=createMeasure({
  camera,canvas:renderer.domElement,getModel:()=>model,
+ cutHeight:$('cutHeight'),setCut,
  getBounds:measurementBounds,
  canStart:()=>ready&&mode==='model'&&!editing&&!intro&&!transition&&!loadingSpot&&!document.body.classList.contains('guiding'),
  onProjection:orthographic=>{
@@ -1230,7 +1232,7 @@ document.addEventListener('pointerdown',event=>{if(!event.target.closest('#setti
 document.addEventListener('keydown',event=>{
  if(event.key!=='Escape'||document.querySelector('dialog[open]'))return;
  if(!settingsPanel.hidden){closeSettings();settingsToggle.focus();}
- else if(measure.active){measure.stop();settingsToggle.focus();}
+ else if(measure.active&&!measure.closeCut()){measure.stop();settingsToggle.focus();}
 });
 $('editToggle').addEventListener('click',closeSettings);
 
