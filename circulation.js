@@ -30,10 +30,11 @@ export function installRoutes(root,panel,cutPlane){
  label.append(input,'Circulación');panel.append(label);
  let start=null;
  input.onchange=()=>{group.visible=input.checked;start=null;};
- return {get moving(){return group.visible&&!reduced.matches;},update(now){
+ return {restart(){start=null;},get moving(){return group.visible&&!reduced.matches;},update(now){
   if(!group.visible)return;
   start??=now;
   const time=plan.routes[0].arrival-3+(reduced.matches?0:(now-start)*.001);
-  for(const drive of drivers)drive(time);
+  const fade=reduced.matches?1:THREE.MathUtils.smoothstep(now-start,0,1350);
+  for(const drive of drivers)drive(time,fade);
  }};
 }

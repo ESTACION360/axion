@@ -57,11 +57,12 @@ function bodyGeometry(){
 
 export function carRoute(group,route,plan,plane){
  const {points,length,delay}=route;
- const geometry=bodyGeometry(),material=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,clippingPlanes:[plane]});
+ const geometry=bodyGeometry(),material=new T.MeshBasicMaterial({vertexColors:true,transparent:true,side:T.DoubleSide,clippingPlanes:[plane]});
+ material.forceSinglePass=true;
  const shade=new T.PlaneGeometry(2.35,4.7).rotateX(-Math.PI/2);
- const shadow=new T.ShaderMaterial({transparent:true,depthWrite:false,
+ const shadow=new T.ShaderMaterial({uniforms:{fade:{value:1}},transparent:true,depthWrite:false,
   vertexShader:'varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-  fragmentShader:'varying vec2 v;void main(){vec2 d=abs(v*2.-1.);gl_FragColor=vec4(.1,.11,.12,.22*(1.-smoothstep(.55,1.,pow(d.x,4.)+pow(d.y,4.))));}'});
+  fragmentShader:'uniform float fade;varying vec2 v;void main(){vec2 d=abs(v*2.-1.);gl_FragColor=vec4(.1,.11,.12,.22*fade*(1.-smoothstep(.55,1.,pow(d.x,4.)+pow(d.y,4.))));}'});
  const distances=[0];
  for(let i=1;i<points.length;i++)distances.push(distances[i-1]+points[i].distanceTo(points[i-1]));
  function sample(d,out){
@@ -73,15 +74,17 @@ export function carRoute(group,route,plan,plane){
  const ahead=new T.Vector3(),behind=new T.Vector3(),duration=route.finish-delay;
  const cars=Array.from({length:Math.ceil(duration/plan.period)},()=>{
   const car=new T.Mesh(geometry,material),base=new T.Mesh(shade,shadow);
-  car.raycast=base.raycast=()=>{};base.renderOrder=-4;base.position.y=.016;
+  car.raycast=base.raycast=()=>{};car.renderOrder=-3.5;base.renderOrder=-4;base.position.y=.016;
   car.add(base);group.add(car);return car;
  });
- return time=>{
+ return (time,startFade=1)=>{
   const phase=T.MathUtils.euclideanModulo(time-delay,plan.period);
   cars.forEach((car,i)=>{
    const age=phase+i*plan.period;
    car.visible=age<duration;
    if(!car.visible)return;
+   const smooth=T.MathUtils.smoothstep;
+   material.opacity=shadow.uniforms.fade.value=Math.min(startFade,smooth(age,0,1.1),smooth(duration-age,0,1.1));
    const d=distanceAt(age+delay,route,plan);
    sample(d,car.position);
    sample(d+1.2,ahead);sample(d-1.2,behind);

@@ -490,7 +490,7 @@ function illuminateSign(mesh,whiteLetters=false){
  }
 }
 let architecture=[];
-let canopyBadge;
+let canopyBadge,signReady=Promise.resolve();
 const strokeFront={value:10000},strokeOrigin={value:new THREE.Vector3()};
 const drawingInks=new Set(),lights=new Set(),panesForIntro=new Set();
 function addStationEdges(root,meshes,cut=true){
@@ -563,6 +563,11 @@ function prepareRoundSigns(root){
 function lightRoundSigns(root,signs){
  if(!signs.length)return;
  const texture=new THREE.TextureLoader().load('./axion-logo.png?v=2a1f1cc7018f66ca');
+ signReady=new Promise(resolve=>{
+  if(texture.image?.complete)return resolve();
+  texture.onUpdate=()=>{texture.onUpdate=null;resolve();};
+  setTimeout(resolve,1500);
+ });
  texture.offset.set(.004/1.035,.0245/1.084);texture.repeat.set(1/1.035,1/1.084);
  texture.colorSpace=THREE.SRGBColorSpace;
  texture.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
@@ -585,6 +590,8 @@ function lightRoundSigns(root,signs){
   const halo=new THREE.Mesh(new THREE.PlaneGeometry(2.8,2.8),glow);
   halo.position.z=.035;halo.renderOrder=-2.5;
   badge.add(new THREE.Mesh(dome,face),new THREE.Mesh(new THREE.TorusGeometry(.974,.027,8,64),rim),halo);
+  // Dibujar el frente antes de la pasada de profundidad de los edificios.
+  badge.children[0].renderOrder=-2.6;
   badge.children.forEach(o=>o.raycast=()=>{});
   root.add(badge);
   if(front<0){
@@ -808,9 +815,17 @@ async function saveHome(automatic){
 $('saveHome').onclick=()=>saveHome(false);
 $('autoHome').onclick=()=>saveHome(true);
 const marker=new THREE.Group();scene.add(marker);
+let markerStart=null;
+function revealMarkers(now){
+ if(markerStart===null)return;
+ const alpha=THREE.MathUtils.smoothstep(now-markerStart,0,1050);
+ for(const spot of spots)if(spot.ring)spot.ring.material.opacity=alpha;
+ if(alpha===1)markerStart=null;
+ else movingUntil=now+100;
+}
 function addMarker(spot){
  const group=new THREE.Group();group.position.copy(spot.pos);
- const mat=new THREE.MeshBasicMaterial({color:0xef493f,depthTest:false});
+ const mat=new THREE.MeshBasicMaterial({color:0xef493f,depthTest:false,depthWrite:false,transparent:true});
  const ring=new THREE.Mesh(new THREE.TorusGeometry(.48,.045,8,48),mat);ring.rotation.x=Math.PI/2;ring.renderOrder=10;group.add(ring);
  const center=new THREE.Mesh(new THREE.SphereGeometry(.12,12,8),mat);center.renderOrder=10;group.add(center);marker.add(group);spot.ring=ring;spot.marker=group;
 }
@@ -1022,7 +1037,7 @@ async function loadStation(url,progress){
  document.querySelector('.panelNote').textContent='Plantilla vacía. Guardá tu maqueta como public/model.glb y recargá la página. Para agregar panoramas, abrí Ajustes y activá el modo edición.';
  return {scene:new THREE.Group().add(ground)};
 }
-Promise.all([loadStation(modelURL,p=>{$('loadText').textContent=p.total?`Cargando maqueta · ${Math.round(p.loaded/p.total*100)}%`:`Cargando maqueta · ${(p.loaded/1048576).toFixed(1)} MB`;if(p.loaded===p.total)$('loadText').textContent='Preparando geometría 3D…';}),Promise.all(spots.map(s=>new THREE.TextureLoader().loadAsync(s.url)))]).then(async([gltf,textures])=>{model=gltf.scene;scene.add(model);applyMaquetteStyle(model);const box=new THREE.Box3().setFromObject(model),size=box.getSize(new THREE.Vector3());const stationBox=targets.length?new THREE.Box3().setFromPoints(targets):box;stationBox.getCenter(homeTarget);origin.pos.set(homeTarget.x,box.min.y+1.65,homeTarget.z);const d=Math.max(size.x,size.z)*1.02;const framing=Math.max(1,stationBox.getSize(new THREE.Vector3()).length);homePos.copy(homeTarget).add(new THREE.Vector3(.6,.75,.9).multiplyScalar(framing));loadHome();camera.position.copy(homePos);controls.target.copy(homeTarget);applyLimit(d*4);camera.far=Math.max(1000,d*12);camera.updateProjectionMatrix();controls.update();textures.forEach((texture,i)=>{texture.colorSpace=THREE.SRGBColorSpace;spots[i].texture=texture;});const texture=textures[0];pano=new THREE.Mesh(new THREE.SphereGeometry(80,64,40),new THREE.MeshBasicMaterial({map:texture||null,side:THREE.BackSide,transparent:true}));pano.scale.x=-1;pano.position.copy(panoPos);pano.rotation.y=-Math.PI/2;pano.visible=false;scene.add(pano);await panoramaLibrary.restore();ready=true;$('editToggle').disabled=false;mode='model';ui();minimumLogoTime.then(()=>requestAnimationFrame(()=>requestAnimationFrame(startDrawing)));const params=new URLSearchParams(location.search);if(params.has('edit')||params.get('editor')==='denied'){history.replaceState(null,'',location.pathname);$('editToggle').click();}}).catch(err=>{$('loader').classList.add('failed');$('loadText').textContent='No se pudo cargar el recorrido';$('loader').querySelector('p').textContent='Recargá la página para volver a intentarlo.';console.error(err);});
+Promise.all([loadStation(modelURL,p=>{$('loadText').textContent=p.total?`Cargando maqueta · ${Math.round(p.loaded/p.total*100)}%`:`Cargando maqueta · ${(p.loaded/1048576).toFixed(1)} MB`;if(p.loaded===p.total)$('loadText').textContent='Preparando geometría 3D…';}),Promise.all(spots.map(s=>new THREE.TextureLoader().loadAsync(s.url)))]).then(async([gltf,textures])=>{model=gltf.scene;scene.add(model);applyMaquetteStyle(model);const box=new THREE.Box3().setFromObject(model),size=box.getSize(new THREE.Vector3());const stationBox=targets.length?new THREE.Box3().setFromPoints(targets):box;stationBox.getCenter(homeTarget);origin.pos.set(homeTarget.x,box.min.y+1.65,homeTarget.z);const d=Math.max(size.x,size.z)*1.02;const framing=Math.max(1,stationBox.getSize(new THREE.Vector3()).length);homePos.copy(homeTarget).add(new THREE.Vector3(.6,.75,.9).multiplyScalar(framing));loadHome();camera.position.copy(homePos);controls.target.copy(homeTarget);applyLimit(d*4);camera.far=Math.max(1000,d*12);camera.updateProjectionMatrix();controls.update();textures.forEach((texture,i)=>{texture.colorSpace=THREE.SRGBColorSpace;spots[i].texture=texture;});const texture=textures[0];pano=new THREE.Mesh(new THREE.SphereGeometry(80,64,40),new THREE.MeshBasicMaterial({map:texture||null,side:THREE.BackSide,transparent:true}));pano.scale.x=-1;pano.position.copy(panoPos);pano.rotation.y=-Math.PI/2;pano.visible=false;scene.add(pano);await panoramaLibrary.restore();ready=true;$('editToggle').disabled=false;mode='model';ui();Promise.all([minimumLogoTime,signReady]).then(()=>requestAnimationFrame(()=>requestAnimationFrame(startDrawing)));const params=new URLSearchParams(location.search);if(params.has('edit')||params.get('editor')==='denied'){history.replaceState(null,'',location.pathname);$('editToggle').click();}}).catch(err=>{$('loader').classList.add('failed');$('loadText').textContent='No se pudo cargar el recorrido';$('loader').querySelector('p').textContent='Recargá la página para volver a intentarlo.';console.error(err);});
 // Animación inicial. Se ejecuta una sola vez, después de la carga y del logo.
 let intro=null;
 function startDrawing(){
@@ -1100,6 +1115,8 @@ function startDrawing(){
     controls.update();
     previousView.identity();
     hidden.forEach(o=>o.visible=true);
+    markerStart=now;
+    circulation?.restart();
     intro=null;
     document.body.classList.remove('drawing');
     cover.hidden=true;
@@ -1134,7 +1151,7 @@ lastFrame=now;if(transition?.fadeTarget){const t=Math.min((now-transition.start)
   model.visible=false;pano.visible=true;pano.material.opacity=1;
   camera.position.copy(panoPos);restoreView(activeSpot);
  }
-}if(t===1){const cb=transition.done;transition=null;if(pano)pano.material.opacity=1;cb();}}else if(mode==='pano'){camera.rotation.set(pitch,yaw,0,'YXZ');}else if(mode==='model'&&!intro){controls.update();constrainMap();if(!document.body.classList.contains("guiding")&&spots.length&&!loadingSpot&&!editing&&now-lastExit>2000&&camera.position.distanceToSquared(limitedHome())>0.0001){const nearest=spots.reduce((a,b)=>camera.position.distanceTo(a.pos)<camera.position.distanceTo(b.pos)?a:b);if(camera.position.distanceTo(nearest.pos)<4)enter(nearest.id);}}if(mode==='model')moveEntrance?.(now);updateNight(now);intro?.(now);if(!drawMobile(now))return;for(const spot of spots)spot.ring.scale.setScalar(1+Math.sin(now*.002)*.06);decorativeTraffic?.update(now,mode==='model'&&!editing);if(!intro){updateVisibility(now);circulation?.update(now);}renderer.render(scene,camera);infoPoints.update();panoramaLinks.update();});
+}if(t===1){const cb=transition.done;transition=null;if(pano)pano.material.opacity=1;cb();}}else if(mode==='pano'){camera.rotation.set(pitch,yaw,0,'YXZ');}else if(mode==='model'&&!intro){controls.update();constrainMap();if(!document.body.classList.contains("guiding")&&spots.length&&!loadingSpot&&!editing&&now-lastExit>2000&&camera.position.distanceToSquared(limitedHome())>0.0001){const nearest=spots.reduce((a,b)=>camera.position.distanceTo(a.pos)<camera.position.distanceTo(b.pos)?a:b);if(camera.position.distanceTo(nearest.pos)<4)enter(nearest.id);}}if(mode==='model')moveEntrance?.(now);updateNight(now);intro?.(now);revealMarkers(now);if(!drawMobile(now))return;for(const spot of spots)spot.ring.scale.setScalar(1+Math.sin(now*.002)*.06);decorativeTraffic?.update(now,mode==='model'&&!editing);if(!intro){updateVisibility(now);circulation?.update(now);}renderer.render(scene,camera);infoPoints.update();panoramaLinks.update();});
 
 
 
