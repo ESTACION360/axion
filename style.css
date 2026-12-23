@@ -245,6 +245,6 @@ body.night #panel .panoCard{background:#253149cf}
 body.drawing #loader.finished{pointer-events:auto}
 body.drawing :is(header,#openMenu,#panel,.bottom){opacity:0;pointer-events:none}
 @media(prefers-reduced-motion:no-preference){
- body.drawing :is(header,#openMenu,#panel,.bottom){animation:showControls .5s ease-out 6.1s forwards}
+ body.drawing :is(header,#openMenu,#panel,.bottom){animation:showControls .5s ease-out 4.15s forwards}
  @keyframes showControls{from{opacity:0}to{opacity:1}}
 }

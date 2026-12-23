@@ -1075,18 +1075,18 @@ function startDrawing(){
    }
   }
   controls.enabled=false;
-  const duration=6600;
+  const flightEnd=4.65,riseStart=1.65,riseEnd=4.1;
   intro=now=>{
    const elapsed=Math.max(0,(now-start)/1000),ease=THREE.MathUtils.smoothstep;
    const t=Math.min(1,elapsed/4.55);
-   const fly=ease(elapsed,.44,4.65);
+   const fly=ease(elapsed,.44,flightEnd);
    flight.getPoint(fly,camera.position);
-   camera.lookAt(aim.lerpVectors(focus,lookEnd,ease(elapsed,.7,4.65)));
+   camera.lookAt(aim.lerpVectors(focus,lookEnd,ease(elapsed,.7,flightEnd)));
    strokeFront.value=elapsed<3.9?ease(elapsed,.1,3.9)*66:10000;
    // Fundir la sombra precalculada con el ascenso sin recalcularla por fotograma.
    let riseTotal=0;
    for(const {mesh,base,down,delay,visible} of skyline){
-    const rise=ease(elapsed,4.65+delay,6.12+delay);
+    const rise=ease(elapsed,riseStart+delay,riseEnd+delay);
     riseTotal+=rise;
     mesh.visible=visible&&rise>0;
     if(rise>0){
@@ -1094,7 +1094,7 @@ function startDrawing(){
      mesh.updateMatrix();
     }
    }
-   shadowStrength.value=skyline.length?riseTotal/skyline.length:ease(elapsed,4.65,6.12);
+   shadowStrength.value=skyline.length?riseTotal/skyline.length:ease(elapsed,riseStart,riseEnd);
    reveal.value=t;
    scene.background.lerpColors(paper.value,sky,ease(t,.28,.79));
    for(const ink of drawingInks){
@@ -1108,7 +1108,7 @@ function startDrawing(){
     else m.color.copy(paper.value).lerp(unlit,ease(t,.23,.73)).lerp(color,amount);
    }
    movingUntil=now+100;
-   if(now-start>=duration){
+   if(elapsed>=flightEnd){
     camera.position.copy(end);
     controls.target.copy(lookEnd);
     controls.enabled=true;
