@@ -1,6 +1,7 @@
 import {installRoutes} from './circulation.js';
 let circulation;
 import {createSection} from './section.js';
+import {createMeasure} from './measure.js';
 import {mobileVersion} from './mobile-version.js';
 import {createEditor} from './editor.js';
 import {createDecorativeTraffic} from './decorative-traffic.js';
@@ -24,7 +25,7 @@ const renderer=new THREE.WebGLRenderer({antialias:true});
 function resolution(){
  renderer.setPixelRatio(Math.min(Math.max(devicePixelRatio,mobile?1:1.35),mobile?1.6:2,Math.max(1,Math.sqrt((mobile?850000:4200000)/(innerWidth*innerHeight)))));
 }
-resolution();renderer.setSize(innerWidth,innerHeight);renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.NoToneMapping;$('viewer').appendChild(renderer.domElement);
+resolution();renderer.setSize(innerWidth,innerHeight,false);renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.NoToneMapping;$('viewer').appendChild(renderer.domElement);
 const camera=new THREE.PerspectiveCamera(48,innerWidth/innerHeight,.08,2000), controls=new OrbitControls(camera,renderer.domElement);controls.enableDamping=true;controls.dampingFactor=.09;controls.maxPolarAngle=Math.PI*.49;controls.minDistance=.6;controls.zoomToCursor=false;controls.enablePan=true;controls.screenSpacePanning=false;controls.touches.TWO=THREE.TOUCH.DOLLY_PAN;
 // Una sola proyección solar para toda la maqueta estática.
 const sun=new THREE.Vector3(-.46,1,.36).normalize();
@@ -891,10 +892,50 @@ function registerPanorama(spot){
  if(editSnapshot)editSnapshot[spot.id]=spot.pos.toArray();if(ready)ui();
 }
 const panoramaLibrary=createPanoramaLibrary({authorize:()=>editorAuth.ensure(),getState:()=>({editing,ready,transition,spot:activeSpot}),register:registerPanorama});
-const ray=new THREE.Raycaster(),mouse=new THREE.Vector2();
+function measurementBounds(){
+ const bounds=new THREE.Box3();
+ for(const mesh of architecture){
+  if(stationParts.has(mesh)&&mesh.parent)bounds.expandByObject(mesh);
+ }
+ if(bounds.isEmpty())bounds.setFromObject(model);
+ bounds.min.y=Math.min(bounds.min.y,0);
+ return bounds;
+}
+const hiddenForMeasure=[];
+const measure=createMeasure({
+ camera,canvas:renderer.domElement,getModel:()=>model,
+ getBounds:measurementBounds,
+ canStart:()=>ready&&mode==='model'&&!editing&&!intro&&!transition&&!loadingSpot&&!document.body.classList.contains('guiding'),
+ onProjection:orthographic=>{
+  controls.enabled=!orthographic&&mode==='model'&&!transition;
+  const changed=orthographic!==!!hiddenForMeasure.length;
+  // Los edificios del entorno taparían la elevación con rayos paralelos.
+  if(orthographic){
+   for(const building of buildings.values())for(const mesh of building.parts){
+    if(mesh.visible){mesh.visible=false;hiddenForMeasure.push(mesh);}
+   }
+  }else{
+   for(const mesh of hiddenForMeasure)mesh.visible=true;
+   hiddenForMeasure.length=0;
+   previousView.identity();
+  }
+  if(changed){
+   clearTimeout(bakeTimer);
+   bakeSun(model,architecture);
+  }
+  movingUntil=performance.now()+300;
+ },
+ onChange:active=>{
+  marker.visible=!active&&mode==='model';
+  closeSettings();
+  if(active)$('closeMenu').click();
+  else lastExit=performance.now();
+ }
+});
 let panoramaGroups,decorativeTraffic;
 let editor;
 function ui(){
+ measure.available(mode==='model'&&!editing);
  cutPanel.hidden=mode!=='model';
  layerPanel.hidden=mode!=='model';
  if(mode==="pano"||mode==="model")releaseUnused();
@@ -969,8 +1010,8 @@ async function enter(id=activeSpot.id){
  mode='entering';marker.visible=false;ui();const end=panoPos.clone();animateTo(end,end.clone().add(lookDir),1900,()=>{mode='pano';model.visible=false;marker.visible=false;pano.visible=true;camera.position.copy(panoPos);restoreView(spot);ui();});
 }
 function leave(full=false,next=null){loadingSpot=null;notice.hidden=true;if(!ready||transition)return;if(mode==='model'){if(full)reset();return;}if(mode!=='pano')return;mode='leaving';ui();pano.visible=true;pano.material.opacity=1;model.visible=true;marker.visible=true;camera.fov=48;camera.updateProjectionMatrix();const target=homeTarget;const dest=full?limitedHome():target.clone().add(new THREE.Vector3(8,10,13).clampLength(0,controls.maxDistance));animateTo(dest,target,1600,()=>{pano.visible=false;mode='model';controls.target.copy(target);controls.enabled=true;controls.update();lastExit=performance.now();ui();if(next)enter(next);});}
-function reset(){loadingSpot=null;notice.hidden=true;if(!ready||transition)return;if(mode==='pano'){leave(true);return;}animateTo(limitedHome(),homeTarget,1100,()=>{controls.target.copy(homeTarget);controls.enabled=true;controls.update();});}
-function zoom(delta){if(!ready||transition)return;if(mode==='pano'){camera.fov=THREE.MathUtils.clamp(camera.fov+delta*5,40,100);camera.updateProjectionMatrix();if(delta>0&&camera.fov>=100){exitPull+=delta;if(exitPull>=3&&!editing)leave();}else exitPull=0;}else{const offset=camera.position.clone().sub(controls.target);offset.multiplyScalar(delta>0?1.17:.85).clampLength(controls.minDistance,controls.maxDistance);camera.position.copy(controls.target).add(offset);controls.update();}}
+function reset(){loadingSpot=null;notice.hidden=true;if(!ready||transition)return;if(measure.projection)return measure.projection.reset();if(mode==='pano'){leave(true);return;}animateTo(limitedHome(),homeTarget,1100,()=>{controls.target.copy(homeTarget);controls.enabled=true;controls.update();});}
+function zoom(delta){if(!ready||transition)return;if(measure.projection)return measure.projection.zoom(delta);if(mode==='pano'){camera.fov=THREE.MathUtils.clamp(camera.fov+delta*5,40,100);camera.updateProjectionMatrix();if(delta>0&&camera.fov>=100){exitPull+=delta;if(exitPull>=3&&!editing)leave();}else exitPull=0;}else{const offset=camera.position.clone().sub(controls.target);offset.multiplyScalar(delta>0?1.17:.85).clampLength(controls.minDistance,controls.maxDistance);camera.position.copy(controls.target).add(offset);controls.update();}}
 $('home').onclick=reset;$('plus').onclick=()=>zoom(-1);$('minus').onclick=()=>zoom(1);$('closeMenu').onclick=()=>{$('panel').hidden=true;$('openMenu').hidden=false;if(editing)$('pointEditor').hidden=false;};$('openMenu').onclick=()=>{$('panel').hidden=false;$('openMenu').hidden=true;if(editing&&innerWidth<=650)$('pointEditor').hidden=true;};if(innerWidth<650)$('closeMenu').click();
 renderer.domElement.addEventListener('wheel',e=>{if(mode==='pano'){e.preventDefault();zoom(Math.sign(e.deltaY));}},{passive:false});
 const pointers=new Map();let pinch=0,down=null;
@@ -985,17 +1026,30 @@ function hitsMarker(e){
  if(d<=radius&&d<best){closest=spot;best=d;}
  }return closest;
 }
-renderer.domElement.addEventListener('pointerdown',e=>{pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});down={x:e.clientX,y:e.clientY,markerId:hitsMarker(e)?.id,moved:false};renderer.domElement.setPointerCapture(e.pointerId);if(pointers.size===2){down=null;const a=[...pointers.values()];pinch=Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y);}});
+renderer.domElement.addEventListener('pointerdown',e=>{
+ pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+ down=pointers.size===1?{x:e.clientX,y:e.clientY,markerId:hitsMarker(e)?.id,moved:false,measuring:measure.active}:null;
+ renderer.domElement.setPointerCapture(e.pointerId);
+ if(pointers.size===2){
+  const [a,b]=pointers.values();pinch=Math.hypot(a.x-b.x,a.y-b.y);
+ }
+});
 renderer.domElement.addEventListener('pointermove',e=>{const old=pointers.get(e.pointerId);if(!old)return;if(down&&Math.hypot(e.clientX-down.x,e.clientY-down.y)>10)down.moved=true;pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});if(mode!=='pano')return;if(pointers.size===1){yaw+=(e.clientX-old.x)*.004;pitch=THREE.MathUtils.clamp(pitch+(e.clientY-old.y)*.004,-1.4,1.4);}else{const a=[...pointers.values()],d=Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y);if(Math.abs(d-pinch)>7){zoom(d<pinch?1:-1);pinch=d;}}});
 function release(e){
  pointers.delete(e.pointerId);
+ if(measure.active){
+  if(down?.measuring&&!down.moved&&!transition&&e.button===0&&
+     Math.hypot(e.clientX-down.x,e.clientY-down.y)<=(e.pointerType==='touch'?9:4))measure.add(e);
+  down=null;
+  return;
+ }
  const hit=hitsMarker(e);
  if(editing){if(down&&!down.moved){if(mode==='pano'&&infoPoints.hasPending())void infoPoints.placeAt(e);else if(hit)editor.inspect(hit.id);}down=null;return;}
  if(down&&!down.moved&&e.button===0&&hit&&hit.id===down.markerId)enter(hit.id);
  down=null;
 }
 renderer.domElement.addEventListener('pointerup',release);renderer.domElement.addEventListener('pointercancel',e=>{pointers.delete(e.pointerId);down=null;});
-window.addEventListener('resize',()=>{resolution();camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+window.addEventListener('resize',()=>{resolution();camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight,false);measure.projection?.resize();});
 async function cachedModel(url){
  const db=await new Promise((resolve,reject)=>{
   const req=indexedDB.open('macro-maqueta',1);
@@ -1131,11 +1185,12 @@ function startDrawing(){
 }
 let lastFrame=0,lastDraw=0,movingUntil=0;
 const lastCamera=new THREE.Matrix4();
-function drawMobile(now){
+function drawMobile(now,activeCamera){
  if(!mobile)return true;
- camera.updateMatrixWorld();
- if(!lastCamera.equals(camera.matrixWorld)){
-  lastCamera.copy(camera.matrixWorld);
+ activeCamera.updateMatrixWorld();
+ view.multiplyMatrices(activeCamera.projectionMatrix,activeCamera.matrixWorldInverse);
+ if(!lastCamera.equals(view)){
+  lastCamera.copy(view);
   movingUntil=now+1150;
  }
  if(!transition&&!editing&&now>movingUntil&&now-lastDraw<(mode==='model'&&circulation?.moving?33:150))return false;
@@ -1151,7 +1206,19 @@ lastFrame=now;if(transition?.fadeTarget){const t=Math.min((now-transition.start)
   model.visible=false;pano.visible=true;pano.material.opacity=1;
   camera.position.copy(panoPos);restoreView(activeSpot);
  }
-}if(t===1){const cb=transition.done;transition=null;if(pano)pano.material.opacity=1;cb();}}else if(mode==='pano'){camera.rotation.set(pitch,yaw,0,'YXZ');}else if(mode==='model'&&!intro){controls.update();constrainMap();if(!document.body.classList.contains("guiding")&&spots.length&&!loadingSpot&&!editing&&now-lastExit>2000&&camera.position.distanceToSquared(limitedHome())>0.0001){const nearest=spots.reduce((a,b)=>camera.position.distanceTo(a.pos)<camera.position.distanceTo(b.pos)?a:b);if(camera.position.distanceTo(nearest.pos)<4)enter(nearest.id);}}if(mode==='model')moveEntrance?.(now);updateNight(now);intro?.(now);revealMarkers(now);if(!drawMobile(now))return;for(const spot of spots)spot.ring.scale.setScalar(1+Math.sin(now*.002)*.06);decorativeTraffic?.update(now,mode==='model'&&!editing);if(!intro){updateVisibility(now);circulation?.update(now);}renderer.render(scene,camera);infoPoints.update();panoramaLinks.update();});
+}if(t===1){const cb=transition.done;transition=null;if(pano)pano.material.opacity=1;cb();}}else if(mode==='pano'){camera.rotation.set(pitch,yaw,0,'YXZ');}else if(mode==='model'&&!intro){
+ if(!measure.projection){controls.update();constrainMap();}
+ if(!measure.active&&!document.body.classList.contains("guiding")&&spots.length&&!loadingSpot&&!editing&&now-lastExit>2000&&camera.position.distanceToSquared(limitedHome())>0.0001){
+  const nearest=spots.reduce((a,b)=>camera.position.distanceTo(a.pos)<camera.position.distanceTo(b.pos)?a:b);
+  if(camera.position.distanceTo(nearest.pos)<4)enter(nearest.id);
+ }
+}
+const activeCamera=measure.projection?.camera??camera;
+if(mode==='model')moveEntrance?.(now);updateNight(now);intro?.(now);revealMarkers(now);if(!drawMobile(now,activeCamera))return;for(const spot of spots)spot.ring.scale.setScalar(1+Math.sin(now*.002)*.06);decorativeTraffic?.update(now,mode==='model'&&!editing);
+if(!intro){if(!measure.projection)updateVisibility(now);circulation?.update(now);}
+renderer.render(scene,activeCamera);
+if(measure.active)measure.draw();
+infoPoints.update();panoramaLinks.update();});
 
 
 
@@ -1160,7 +1227,11 @@ const settingsToggle=$('settingsToggle'),settingsPanel=$('toolbarActions');
 function closeSettings(){settingsPanel.hidden=true;settingsToggle.setAttribute('aria-expanded','false');}
 settingsToggle.onclick=()=>{settingsPanel.hidden=!settingsPanel.hidden;settingsToggle.setAttribute('aria-expanded',String(!settingsPanel.hidden));};
 document.addEventListener('pointerdown',event=>{if(!event.target.closest('#settingsControl,#guideLayer'))closeSettings();});
-document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!settingsPanel.hidden){closeSettings();settingsToggle.focus();}});
+document.addEventListener('keydown',event=>{
+ if(event.key!=='Escape'||document.querySelector('dialog[open]'))return;
+ if(!settingsPanel.hidden){closeSettings();settingsToggle.focus();}
+ else if(measure.active){measure.stop();settingsToggle.focus();}
+});
 $('editToggle').addEventListener('click',closeSettings);
 
 
@@ -1368,6 +1439,7 @@ function installGuide(){
  const settled=()=>!transition&&!loadingSpot;
  help.onclick=async()=>{
   if(active||!ready||editing||!settled())return;
+  measure.stop();
   active=true;paused=false;target=null;
   el('guidePause').textContent='Pausar';
   const panelOpen=!$('panel').hidden,height=$('cutHeight').value,cut=$('cutToggle').getAttribute('aria-pressed')==='true';

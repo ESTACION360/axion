@@ -68,7 +68,7 @@ export function createSection(root,meshes){
  const cap=new T.Mesh(new T.BufferGeometry(),new T.MeshBasicMaterial({
   color:0xdec8f5,side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1
  }));
- cap.name='SectionFill';cap.raycast=()=>{};cap.visible=false;root.add(cap);
+ cap.name='SectionFill';cap.visible=false;root.add(cap);
  const inverse=root.matrixWorld.clone().invert();
  let previous;
  return height=>{
