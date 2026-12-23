@@ -29,6 +29,7 @@ const camera=new THREE.PerspectiveCamera(48,innerWidth/innerHeight,.08,2000), co
 // Una sola proyección solar para toda la maqueta estática.
 const sun=new THREE.Vector3(-.46,1,.36).normalize();
 const solarMatrix=new THREE.Matrix4();
+const shadowStrength={value:1},reveal={value:1},paper={value:new THREE.Color('#f7f7f3')};
 const night={value:0};
 let lettering,letterHalo;
 function syncLettering(){
@@ -82,7 +83,7 @@ nightButton.onclick=()=>{
 };
 const clayMaterial=new THREE.ShaderMaterial({
  side:THREE.DoubleSide,
- uniforms:{night,environmentTone:{value:1},buildingAlpha:{value:1},
+ uniforms:{shadowStrength,reveal,paper,night,environmentTone:{value:1},buildingAlpha:{value:1},
   cutHeight:{value:10000},paint:{value:0},sun:{value:sun},solarMatrix:{value:solarMatrix},shade:{value:null}},
  vertexShader:`
  varying vec3 face,world,shadowPos;
@@ -95,6 +96,8 @@ const clayMaterial=new THREE.ShaderMaterial({
  }`,
  fragmentShader:`
  varying vec3 face,world,shadowPos;
+ uniform float reveal,shadowStrength;
+ uniform vec3 paper;
  uniform float night,paint,environmentTone,buildingAlpha;
  uniform vec3 sun;
  uniform sampler2D shade;
@@ -150,23 +153,33 @@ const clayMaterial=new THREE.ShaderMaterial({
   if(night<1.){
   vec2 uv=shadowPos.xy;
   float border=1.-smoothstep(.44,.5,max(abs(uv.x-.5),abs(uv.y-.5)));
-  if(border>0.&&shadowPos.z<1.&&shadowPos.z>0.){
+  if(shadowStrength>0.&&border>0.&&shadowPos.z<1.&&shadowPos.z>0.){
    float occlusion=0.;
    float depth=shadowPos.z-(.00038+.00056*(1.-lit));
    for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++){
     occlusion+=step(texture2D(shade,uv+vec2(float(i),float(j))*.00056).r,depth);
    }
-   tone*=1.-.21*border*occlusion/9.;
+   tone*=1.-.21*shadowStrength*border*occlusion/9.;
   }
   }
   gl_FragColor=vec4(mix(color*tone,nocturnal,night),buildingAlpha);
   if(cutHeight-world.y<cutWidth&&abs(n.y)<.98)
    gl_FragColor.rgb=vec3(.456,.305,.716);
+  if(reveal<1.){
+   float environment=paint==1.||paint==2.||paint==3.||paint==4.||paint==5.?1.:0.;
+   float start=.16+.14*environment+.16*clamp(world.y/9.,0.,1.);
+   float volume=smoothstep(start,start+.35,reveal);
+   float finish=smoothstep(.46,.79,reveal);
+   vec3 plaster=paper*vec3(.83,.85,.87)*(.78+.22*lit);
+   gl_FragColor.rgb=mix(paper,mix(plaster,gl_FragColor.rgb,finish),volume);
+  }
   #include <colorspace_fragment>
  }`
 });
 function painted(kind){
  const mat=clayMaterial.clone();
+ mat.uniforms.shadowStrength=shadowStrength;
+ mat.uniforms.reveal=reveal;mat.uniforms.paper=paper;
  mat.uniforms.night=night;
  mat.uniforms.paint.value=kind;
  return mat;
@@ -355,6 +368,8 @@ function applyFade(building){
  if(!building.fade&&!building.material)return;
  if(!building.material){
   building.material=buildingMaterial.clone();
+  building.material.uniforms.shadowStrength=shadowStrength;
+  building.material.uniforms.reveal=reveal;building.material.uniforms.paper=paper;
   building.material.uniforms.night=night;
   building.material.uniforms.paint.value=building.tree?2:1;
   building.material.uniforms.shade.value=solarTarget.depthTexture;
@@ -458,6 +473,7 @@ function illuminateSign(mesh,whiteLetters=false){
  halo.material.clippingPlanes=[cutPlane];
  halo.position.set(box.min.x+(canvas.width/2-pad)/scale,box.max.y+.001,box.min.z+(canvas.height/2-pad)/scale);
  halo.raycast=()=>{};
+ lights.add(halo.material);
  mesh.add(halo);
  if(whiteLetters){
   // Conservar el sombreado diurno de Shape1 bajo la emisión blanca.
@@ -467,21 +483,31 @@ function illuminateSign(mesh,whiteLetters=false){
    color:0xffffff,transparent:true,depthWrite:false,clippingPlanes:[cutPlane],
    polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1
   }));
+  lights.add(lettering.material);
   lettering.raycast=()=>{};
   mesh.add(lettering);
   syncLettering();
  }
 }
 let architecture=[];
+let canopyBadge;
+const strokeFront={value:10000},strokeOrigin={value:new THREE.Vector3()};
+const drawingInks=new Set(),lights=new Set(),panesForIntro=new Set();
 function addStationEdges(root,meshes,cut=true){
  // Una tanda por cubierta y otra para las piezas fijas.
  const batches=new Map(),matrix=new THREE.Matrix4(),a=new THREE.Vector3(),b=new THREE.Vector3();
  const ink=new THREE.LineBasicMaterial({color:0x657568,transparent:true,opacity:.28,
   depthWrite:false,clippingPlanes:cut?[cutPlane]:null});
  // Evita que la propia cara interrumpa el trazo al compartir profundidad.
+ drawingInks.add(ink);
  ink.onBeforeCompile=shader=>{
+  shader.uniforms.strokeFront=strokeFront;
+  shader.uniforms.strokeOrigin=strokeOrigin;
+  shader.vertexShader='varying vec3 edgeWorld;\n'+shader.vertexShader;
+  shader.fragmentShader='varying vec3 edgeWorld;uniform float strokeFront;uniform vec3 strokeOrigin;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',
+   'if(strokeFront<1000.) diffuseColor.a*=1.-smoothstep(strokeFront,strokeFront+1.2,distance(edgeWorld,strokeOrigin));\n#include <opaque_fragment>');
   shader.vertexShader=shader.vertexShader.replace('#include <project_vertex>',
-   '#include <project_vertex>\n gl_Position.z -= 0.000012;');
+   '#include <project_vertex>\n edgeWorld=(modelMatrix*vec4(position,1.)).xyz; gl_Position.z -= 0.000012;');
  };
  for(const mesh of meshes){
   if(mesh.material!==clayMaterial&&mesh.material!==fixedMaterial&&mesh.material!==floorMaterial)continue;
@@ -540,7 +566,7 @@ function lightRoundSigns(root,signs){
  texture.offset.set(.004/1.035,.0245/1.084);texture.repeat.set(1/1.035,1/1.084);
  texture.colorSpace=THREE.SRGBColorSpace;
  texture.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
- const face=new THREE.MeshBasicMaterial({map:texture,clippingPlanes:[cutPlane],color:new THREE.Color(1.65,1.23,1.62)});
+ const face=new THREE.MeshBasicMaterial({map:texture,transparent:true,clippingPlanes:[cutPlane],color:new THREE.Color(1.65,1.23,1.62)});
  const rim=new THREE.MeshBasicMaterial({color:0xffc5f8,clippingPlanes:[cutPlane]});
  const canvas=document.createElement('canvas');canvas.width=canvas.height=256;
  const ctx=canvas.getContext('2d'),gradient=ctx.createRadialGradient(128,128,0,128,128,128);
@@ -548,6 +574,7 @@ function lightRoundSigns(root,signs){
  ctx.fillStyle=gradient;ctx.fillRect(0,0,256,256);
  const glowMap=new THREE.CanvasTexture(canvas);glowMap.colorSpace=THREE.SRGBColorSpace;
  const glow=new THREE.MeshBasicMaterial({map:glowMap,transparent:true,depthWrite:false,clippingPlanes:[cutPlane]});
+ lights.add(glow);lights.add(face);lights.add(rim);
  for(const {front,center,radius} of signs){
   const badge=new THREE.Group();badge.position.copy(center);badge.position.x=front-.004;
   badge.rotation.y=-Math.PI/2;badge.scale.setScalar(radius);
@@ -560,6 +587,11 @@ function lightRoundSigns(root,signs){
   badge.add(new THREE.Mesh(dome,face),new THREE.Mesh(new THREE.TorusGeometry(.974,.027,8,64),rim),halo);
   badge.children.forEach(o=>o.raycast=()=>{});
   root.add(badge);
+  if(front<0){
+   canopyBadge=badge;
+   // El logo inicial debe quedar encendido mientras aparece el otro cartel.
+   for(const child of badge.children)child.material=child.material.clone();
+  }
  }
 }
 
@@ -638,6 +670,7 @@ function applyMaquetteStyle(root){
   if(/^AleroGlow_(inner|outer)$/.test(mesh.name)){
    mesh.material=new THREE.MeshBasicMaterial({color:neonColor,transparent:true,
     opacity:mesh.name.endsWith('inner') ? 0.24 : 0.09,depthWrite:false});
+   lights.add(mesh.material);
    mesh.material.clippingPlanes=[cutPlane];
    mesh.raycast=()=>{};
   }
@@ -661,6 +694,7 @@ function applyMaquetteStyle(root){
    color:mesh.name==='Line061'?0xa8cecf:0xd5e5e3,transparent:true,opacity:glazing.get(mesh.name),
    side:THREE.DoubleSide,depthWrite:false,clippingPlanes:[cutPlane]
   });
+  panesForIntro.add(mesh.material);
   mesh.material.forceSinglePass=true;
   mesh.renderOrder=-2.5;
  }
@@ -988,7 +1022,96 @@ async function loadStation(url,progress){
  document.querySelector('.panelNote').textContent='Plantilla vacía. Guardá tu maqueta como public/model.glb y recargá la página. Para agregar panoramas, abrí Ajustes y activá el modo edición.';
  return {scene:new THREE.Group().add(ground)};
 }
-Promise.all([loadStation(modelURL,p=>{$('loadText').textContent=p.total?`Cargando maqueta · ${Math.round(p.loaded/p.total*100)}%`:`Cargando maqueta · ${(p.loaded/1048576).toFixed(1)} MB`;if(p.loaded===p.total)$('loadText').textContent='Preparando geometría 3D…';}),Promise.all(spots.map(s=>new THREE.TextureLoader().loadAsync(s.url)))]).then(async([gltf,textures])=>{model=gltf.scene;scene.add(model);applyMaquetteStyle(model);const box=new THREE.Box3().setFromObject(model),size=box.getSize(new THREE.Vector3());const stationBox=targets.length?new THREE.Box3().setFromPoints(targets):box;stationBox.getCenter(homeTarget);origin.pos.set(homeTarget.x,box.min.y+1.65,homeTarget.z);const d=Math.max(size.x,size.z)*1.02;const framing=Math.max(1,stationBox.getSize(new THREE.Vector3()).length);homePos.copy(homeTarget).add(new THREE.Vector3(.6,.75,.9).multiplyScalar(framing));loadHome();camera.position.copy(homePos);controls.target.copy(homeTarget);applyLimit(d*4);camera.far=Math.max(1000,d*12);camera.updateProjectionMatrix();controls.update();textures.forEach((texture,i)=>{texture.colorSpace=THREE.SRGBColorSpace;spots[i].texture=texture;});const texture=textures[0];pano=new THREE.Mesh(new THREE.SphereGeometry(80,64,40),new THREE.MeshBasicMaterial({map:texture||null,side:THREE.BackSide,transparent:true}));pano.scale.x=-1;pano.position.copy(panoPos);pano.rotation.y=-Math.PI/2;pano.visible=false;scene.add(pano);await panoramaLibrary.restore();ready=true;$('editToggle').disabled=false;mode='model';ui();minimumLogoTime.then(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>{const cover=$('loader');if(!cover.classList.contains('failed')){cover.classList.add('finished');setTimeout(preloadNext,1800);setTimeout(()=>cover.hidden=true,350);}})));const params=new URLSearchParams(location.search);if(params.has('edit')||params.get('editor')==='denied'){history.replaceState(null,'',location.pathname);$('editToggle').click();}}).catch(err=>{$('loader').classList.add('failed');$('loadText').textContent='No se pudo cargar el recorrido';$('loader').querySelector('p').textContent='Recargá la página para volver a intentarlo.';console.error(err);});
+Promise.all([loadStation(modelURL,p=>{$('loadText').textContent=p.total?`Cargando maqueta · ${Math.round(p.loaded/p.total*100)}%`:`Cargando maqueta · ${(p.loaded/1048576).toFixed(1)} MB`;if(p.loaded===p.total)$('loadText').textContent='Preparando geometría 3D…';}),Promise.all(spots.map(s=>new THREE.TextureLoader().loadAsync(s.url)))]).then(async([gltf,textures])=>{model=gltf.scene;scene.add(model);applyMaquetteStyle(model);const box=new THREE.Box3().setFromObject(model),size=box.getSize(new THREE.Vector3());const stationBox=targets.length?new THREE.Box3().setFromPoints(targets):box;stationBox.getCenter(homeTarget);origin.pos.set(homeTarget.x,box.min.y+1.65,homeTarget.z);const d=Math.max(size.x,size.z)*1.02;const framing=Math.max(1,stationBox.getSize(new THREE.Vector3()).length);homePos.copy(homeTarget).add(new THREE.Vector3(.6,.75,.9).multiplyScalar(framing));loadHome();camera.position.copy(homePos);controls.target.copy(homeTarget);applyLimit(d*4);camera.far=Math.max(1000,d*12);camera.updateProjectionMatrix();controls.update();textures.forEach((texture,i)=>{texture.colorSpace=THREE.SRGBColorSpace;spots[i].texture=texture;});const texture=textures[0];pano=new THREE.Mesh(new THREE.SphereGeometry(80,64,40),new THREE.MeshBasicMaterial({map:texture||null,side:THREE.BackSide,transparent:true}));pano.scale.x=-1;pano.position.copy(panoPos);pano.rotation.y=-Math.PI/2;pano.visible=false;scene.add(pano);await panoramaLibrary.restore();ready=true;$('editToggle').disabled=false;mode='model';ui();minimumLogoTime.then(()=>requestAnimationFrame(()=>requestAnimationFrame(startDrawing)));const params=new URLSearchParams(location.search);if(params.has('edit')||params.get('editor')==='denied'){history.replaceState(null,'',location.pathname);$('editToggle').click();}}).catch(err=>{$('loader').classList.add('failed');$('loadText').textContent='No se pudo cargar el recorrido';$('loader').querySelector('p').textContent='Recargá la página para volver a intentarlo.';console.error(err);});
+// Animación inicial. Se ejecuta una sola vez, después de la carga y del logo.
+let intro=null;
+function startDrawing(){
+ const cover=$('loader');
+ if(cover.classList.contains('failed'))return;
+ if(canopyBadge&&!editing&&mode==='model'&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+  lights.add(neonMaterial);
+  // El distintivo cercano conserva el color del logo durante el fundido.
+  const original=[...lights,...panesForIntro].map(m=>[m,m.color.clone(),m.opacity]);
+  const traffic=model.getObjectByName('Circulación');
+  const sky=scene.background.clone(),hidden=[marker,traffic].filter(o=>o?.visible);
+  paper.value.set(night.value?'#172339':'#f7f7f3');
+  hidden.forEach(o=>o.visible=false);
+  document.body.classList.add('drawing');
+  const end=camera.position.clone(),lookEnd=controls.target.clone();
+  const focus=canopyBadge.getWorldPosition(new THREE.Vector3());
+  strokeOrigin.value.copy(focus);
+  const radius=canopyBadge.scale.x;
+  const diameter=logo.parentElement.getBoundingClientRect().width;
+  const distance=radius*innerHeight/(diameter*Math.tan(THREE.MathUtils.degToRad(camera.fov/2)));
+  const eye=focus.clone().add(new THREE.Vector3(-distance,0,0));
+  const flight=new THREE.CubicBezierCurve3(eye,
+   eye.clone().add(new THREE.Vector3(-13,1.5,1.5)),
+   new THREE.Vector3(end.x-22,end.y+3,end.z*.44),end);
+  const aim=new THREE.Vector3();
+  const skyline=[];
+  for(const building of buildings.values()){
+   const center=building.bounds.getCenter(new THREE.Vector3());
+   const delay=Math.min(.45,Math.hypot(center.x,center.z)/190);
+   for(const mesh of building.parts){
+    const inv=mesh.parent.matrixWorld.clone().invert();
+    const down=new THREE.Vector3(0,-Math.max(1,building.bounds.max.y+.5),0)
+     .applyMatrix4(inv).sub(new THREE.Vector3().applyMatrix4(inv));
+    skyline.push({mesh,base:mesh.position.clone(),down,delay,visible:mesh.visible});
+   }
+  }
+  controls.enabled=false;
+  const duration=6600;
+  intro=now=>{
+   const elapsed=Math.max(0,(now-start)/1000),ease=THREE.MathUtils.smoothstep;
+   const t=Math.min(1,elapsed/4.55);
+   const fly=ease(elapsed,.44,4.65);
+   flight.getPoint(fly,camera.position);
+   camera.lookAt(aim.lerpVectors(focus,lookEnd,ease(elapsed,.7,4.65)));
+   strokeFront.value=elapsed<3.9?ease(elapsed,.1,3.9)*66:10000;
+   // Fundir la sombra precalculada con el ascenso sin recalcularla por fotograma.
+   let riseTotal=0;
+   for(const {mesh,base,down,delay,visible} of skyline){
+    const rise=ease(elapsed,4.65+delay,6.12+delay);
+    riseTotal+=rise;
+    mesh.visible=visible&&rise>0;
+    if(rise>0){
+     mesh.position.copy(base).addScaledVector(down,1-rise);
+     mesh.updateMatrix();
+    }
+   }
+   shadowStrength.value=skyline.length?riseTotal/skyline.length:ease(elapsed,4.65,6.12);
+   reveal.value=t;
+   scene.background.lerpColors(paper.value,sky,ease(t,.28,.79));
+   for(const ink of drawingInks){
+    ink.opacity=.84*ease(t,0,.12)-.56*ease(t,.33,.76);
+    ink.color.set(night.value&&t<1?'#b9cde4':'#657568').lerp(normalInk,ease(t,.32,.72));
+   }
+   for(const [m,color,alpha] of original){
+    const glass=panesForIntro.has(m);
+    const amount=glass?ease(t,.34,.7):ease(t,.74,.98);
+    if(m.transparent)m.opacity=alpha*amount;
+    else m.color.copy(paper.value).lerp(unlit,ease(t,.23,.73)).lerp(color,amount);
+   }
+   movingUntil=now+100;
+   if(now-start>=duration){
+    camera.position.copy(end);
+    controls.target.copy(lookEnd);
+    controls.enabled=true;
+    controls.update();
+    previousView.identity();
+    hidden.forEach(o=>o.visible=true);
+    intro=null;
+    document.body.classList.remove('drawing');
+    cover.hidden=true;
+   }
+  };
+  const normalInk=new THREE.Color('#657568'),unlit=new THREE.Color(night.value?'#29334c':'#dfdedc');
+  const start=performance.now();
+  intro(start);
+ }else setTimeout(()=>cover.hidden=true,350);
+ cover.classList.add('finished');
+ setTimeout(preloadNext,1800);
+}
 let lastFrame=0,lastDraw=0,movingUntil=0;
 const lastCamera=new THREE.Matrix4();
 function drawMobile(now){
@@ -1011,7 +1134,7 @@ lastFrame=now;if(transition?.fadeTarget){const t=Math.min((now-transition.start)
   model.visible=false;pano.visible=true;pano.material.opacity=1;
   camera.position.copy(panoPos);restoreView(activeSpot);
  }
-}if(t===1){const cb=transition.done;transition=null;if(pano)pano.material.opacity=1;cb();}}else if(mode==='pano'){camera.rotation.set(pitch,yaw,0,'YXZ');}else if(mode==='model'){controls.update();constrainMap();if(!document.body.classList.contains("guiding")&&spots.length&&!loadingSpot&&!editing&&now-lastExit>2000&&camera.position.distanceToSquared(limitedHome())>0.0001){const nearest=spots.reduce((a,b)=>camera.position.distanceTo(a.pos)<camera.position.distanceTo(b.pos)?a:b);if(camera.position.distanceTo(nearest.pos)<4)enter(nearest.id);}}if(mode==='model')moveEntrance?.(now);updateNight(now);if(!drawMobile(now))return;for(const spot of spots)spot.ring.scale.setScalar(1+Math.sin(now*.002)*.06);decorativeTraffic?.update(now,mode==='model'&&!editing);updateVisibility(now);circulation?.update(now);renderer.render(scene,camera);infoPoints.update();panoramaLinks.update();});
+}if(t===1){const cb=transition.done;transition=null;if(pano)pano.material.opacity=1;cb();}}else if(mode==='pano'){camera.rotation.set(pitch,yaw,0,'YXZ');}else if(mode==='model'&&!intro){controls.update();constrainMap();if(!document.body.classList.contains("guiding")&&spots.length&&!loadingSpot&&!editing&&now-lastExit>2000&&camera.position.distanceToSquared(limitedHome())>0.0001){const nearest=spots.reduce((a,b)=>camera.position.distanceTo(a.pos)<camera.position.distanceTo(b.pos)?a:b);if(camera.position.distanceTo(nearest.pos)<4)enter(nearest.id);}}if(mode==='model')moveEntrance?.(now);updateNight(now);intro?.(now);if(!drawMobile(now))return;for(const spot of spots)spot.ring.scale.setScalar(1+Math.sin(now*.002)*.06);decorativeTraffic?.update(now,mode==='model'&&!editing);if(!intro){updateVisibility(now);circulation?.update(now);}renderer.render(scene,camera);infoPoints.update();panoramaLinks.update();});
 
 
 
